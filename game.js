@@ -1,5 +1,5 @@
-import {pairGame} from './pair.js'
-import {lead,reward,special, masks} from './leads.js'
+import {pairGame} from './pair.js?v=5'
+import {lead,reward,special, masks} from './leads.js?v=5'
 let pair
 function startPair(){
  if(pair)return pair.push()
@@ -21,8 +21,8 @@ const read=(k,d)=>JSON.parse(localStorage.getItem((watch?'ml-watch-':'ml-')+k)||
 let g,role='',status='',voice='off',timer,cleanup,nt,playing=false,assist=read('assist',false),audio=read('sound',true),messages=[],remote='',ends=read('ends',[]),deadline=0
 const link=createLink({onStatus(s,d){status=d;update();if(s==='connected')startPair()},onMessage(p){
  if(p?.type==='chat'&&typeof p.text==='string')chat(false,p.text.slice(0,350))
- if(p?.type==='pair4')pair?.receive(p)
-},onVoice(s,d){voice=s;update();if(s==='requested'&&!dlg.open)phone();if(s==='error')alert(d)}})
+ if(p?.type==='pair5')pair?.receive(p)
+},onVoice(s,d){voice=s;update();if(s==='requested'){sound.play('sms');if(!dlg.open)phone()}if(s==='error')alert(d)}})
 const btn=(a,t,k='',cls='action')=>'<button class="'+cls+'" data-a="'+a+'" title="'+t+'">'+(k?i(k):'')+'<span>'+t+'</span></button>'
 const tool=(a,k,t)=>'<button class="tool" data-a="'+a+'" title="'+t+'" aria-label="'+t+'">'+i(k)+'</button>'
 const soundBtn=()=>tool('audio',audio?'Volume2':'VolumeX',audio?'Выключить звук':'Включить звук')
@@ -93,28 +93,45 @@ function chat(mine,text,script=false){
  if(!mine){pair?.message(text);sound.play('sms');if(!script&&!$('.log'))notify('Новое сообщение • '+text.slice(0,48))}
  update()
 }
+function callUI(){
+ const label=({active:'Завершить разговор',waiting:'Отменить вызов',requested:'Принять звонок'})[voice]||'Позвонить'
+ for(const el of document.querySelectorAll('.voiceAction')){
+  el.title=label;el.setAttribute('aria-label',label);el.dataset.voice=voice
+  el.querySelector('span').textContent=label
+ }
+ const decline=$('[data-a=decline]');if(decline)decline.hidden=voice!=='requested'
+ if($('#voice'))$('#voice').textContent=label
+}
+document.addEventListener('voice-ui',callUI)
 function update(){
+ callUI()
  document.querySelectorAll('#status').forEach(el=>el.textContent=status)
  if($('#voice'))$('#voice').textContent=({active:'Завершить разговор',waiting:'Отменить вызов',requested:'Принять звонок'})[voice]||'Позвонить'
  if($('#remote')&&remote){let s=scenes[remote];$('#remote').textContent=time(s)+' · '+s.location+' · '+s.title+' — '+(s.objective||s.ending?.summary||'')}
  let box=$('.log');if(!box)return;box.innerHTML='';for(let m of messages){let b=document.createElement('div');b.className='bubble'+(m.mine?' mine':'');b.textContent=m.text;box.append(b)}box.scrollTop=box.scrollHeight
 }
+const prompts={guest:['Куда идти?','Видишь меня на камере?','Открой дверь, я на месте.','За мной идут. Отвлеки их!'],host:['Стой, впереди заражённые.','Назови код с панели.','Вижу тебя. Проход чист.','Беги, я их отвлеку!']}
 function phone(){
- modal(role==='host'?'Эксперт':watch?'Эксперт':'Маяк',(role?'<small id="status"></small><button class="row" data-a="call">'+i('Phone',17)+'<span id="voice"></span></button>':'<small>Одиночная игра · сюжетные сообщения</small>')+'<div class="log"></div>'+(role?'<form><input required maxlength="350" autocomplete="off" placeholder="Сообщение…">'+tool('send','Send','Отправить')+'</form>':'<small>Ответы отправляются при выборе реплик в истории.</small>'))
+ modal(role==='host'?'Эксперт':watch?'Эксперт':'Маяк',(role?'<small id="status"></small><button class="row" data-a="call">'+i('Phone',17)+'<span id="voice"></span></button><button data-a="decline" hidden>Отклонить</button>':'<small>Одиночная игра · сюжетные сообщения</small>')+'<div class="log"></div>'+(role?'<div class="prompts">'+prompts[role].map((x,i)=>btn('prompt'+i,x,'','choice')).join('')+'</div>':'')+(role?'<form><input required maxlength="350" autocomplete="off" placeholder="Сообщение…">'+tool('send','Send','Отправить')+'</form>':'<small>Ответы отправляются при выборе реплик в истории.</small>'))
  update()
 }
 function duo(code=''){
- modal('Игра вдвоём','<p>«Тринадцатый голос» · Дело 018. Ты — Маяк в порту. Пригласи Эксперта из бюро. У каждого своя часть расследования. Ваши решения открывают друг другу разные маршруты. Для связи используются зашифрованные сообщения через публичные серверы HiveMQ и EMQX. Ссылку и код передавай только напарнику.</p><div class="stack">'+btn('host','Создать комнату','Radio','action primary')+'<p>Если тебя пригласили, введи код и отправляйся к Маяку.</p><input id="code" maxlength="200" placeholder="Код комнаты">'+btn('join','Войти за Эксперта')+'<small id="status"></small></div>');$('#code').value=code
+ modal('Игра вдвоём','<p>«Тринадцатый голос» · Дело 018. Ты — Маяк, инженер городской сети на крыше вокзала. Пригласи выжившего Эксперта. Находи его по камерам, управляй транспортом и открывай двери по коду с его панели. Кнопка с трубкой работает во время игры. Для связи используются зашифрованные сообщения через публичные серверы HiveMQ и EMQX. Ссылку и код передавай только напарнику.</p><div class="stack">'+btn('host','Создать комнату','Radio','action primary')+'<p>Если тебя пригласили, введи код и отправляйся к Маяку.</p><input id="code" maxlength="200" placeholder="Код комнаты">'+btn('join','Войти за Эксперта')+'<small id="status"></small></div>');$('#code').value=code
 }
 function host(saved){
  role='host';let code=link.host(saved);sessionStorage.mlHost=code;$('#bg').style.backgroundImage='url(art/roof.webp)';document.body.className='game'
- main.innerHTML='<header><div class="brand">'+i('Radio')+' Маяк</div>'+btn('menu','Выйти')+'</header><section class="story"><div class="tag">Код комнаты</div><h1 class="roomCode">'+code+'</h1><p id="status"></p><div class="stack">'+btn('copy','Скопировать приглашение')+'<p>Тринадцатый голос · Дело 018</p><p>Ты расследуешь подмену в порту. Эксперт идёт к тебе через город. Как только он откроет приглашение, начнутся обе истории.</p></div></section><footer>Речной вокзал · Крыша</footer>';update()
+ main.innerHTML='<header><div class="brand">'+i('Radio')+' Маяк</div>'+btn('menu','Выйти')+'</header><section class="story"><div class="tag">Код комнаты</div><h1 class="roomCode">'+code+'</h1><p id="status"></p><div class="stack">'+btn('copy','Скопировать приглашение')+'<p>Тринадцатый голос · Дело 018</p><p>Твой пост на крыше. Камеры, транспорт и замки под твоим управлением. Без тебя Эксперт не выйдет из бюро. Как только он откроет приглашение, начнутся обе истории.</p></div></section><footer>Речной вокзал · Крыша</footer>';update()
 }
 
 async function act(a){
  if(a==='audio'){audio=!audio;store('sound',audio);if(!audio)sound.disable();$('[data-a=audio]').outerHTML=soundBtn()}
  if(audio&&!sound.enabled&&navigator.userActivation?.hasBeenActive!==false)sound.enable()
  sound.play('tap')
+ if(role&&a.startsWith('prompt')){
+ const text=prompts[role][Number(a.slice(6))]
+ if(!link.send({type:'chat',text}))return alert('Связь потеряна. Повтори сообщение после подключения.')
+ chat(true,text);sound.play('send');return
+ }
  if(a.startsWith('duo-'))return pair?.act(a.slice(4))
  if(a.startsWith('lead')){
  const c=Number(a.slice(-1)),l=lead(g.id,g.mask),k=reward(g.id,g.mask,c)
@@ -150,7 +167,7 @@ async function act(a){
  case 'settings':modal('Настройки','<p>В режиме выживания у тебя от 14 до 20 секунд на срочное решение. В сюжетном режиме таймер отключён и задания можно пропускать.</p>'+btn('mode',assist?'Включить режим выживания':'Включить сюжетный режим'));break
  case 'mode':assist=!assist;store('assist',assist);close();if(playing)render();notify(assist?'Сюжетный режим':'Режим выживания');break
  case 'watch':location.href='?watch=1';break
- case 'original':location.href='?v=4';break
+ case 'original':location.href='?v=5';break
  case 'help':if(watch){modal('Ночная вахта','<p>Ты — Маяк. Помоги эксперту добраться до крыши, найди детей и раскрой подлог. Сверяй показания с уликами, настраивай рацию и отвечай на сообщения выбором реплик.</p><p>Красная шкала означает, что промедление грозит гибелью. В настройках можно отключить таймер. У этой истории отдельное сохранение.</p>');break}modal('Как играть','<p>Ты судмедэксперт. Найди подлог в списке погибших и доберись до близкого человека на крыше вокзала к 03:00.</p><p>Осматривай снимки, проверяй показания и собирай улики. Капитан попросит выбрать три доказательства из папки и назвать точное время. Для спасения всех подтверди подлог, заранее посади хор на катер и вызови паром для взрослых. Часы идут по сюжету.</p><p>Красная шкала означает смертельную опасность. Выбери действие до конца отсчёта. Телефон и меню не останавливают таймер. Промахи в погонях отнимают здоровье.</p><p>В одиночку отвечай репликами из сюжета. Вдвоём вы расследуете отдельное дело. Каждый выбирает следы, меняет маршрут напарника и расшифровывает его сигнал. Для связи открой телефон. Для разговора оба игрока должны разрешить микрофон.</p>');break
  case 'archive':modal('Финалы · '+ends.length+' / '+total,(watch?'':'<h3>Дело 018 · Вдвоём</h3>'+(JSON.parse(localStorage['ml-pair-ends']||'[]').map(t=>'<p>'+t.replace(/[<>]/g,'')+'</p>').join('')||'<small>Совместных финалов пока нет.</small>')+'<h3>Дело 017 · Соло</h3>')+Object.entries(scenes).filter(([,s])=>s.ending).map(([k,s])=>'<p>'+s.ending.id+'　'+(ends.includes(k)?s.title+'<small>'+s.ending.summary+'</small>':'Не открыт')+'</p>').join(''));break
  case 'case':modal('Улики · '+g.found.length+' / '+Object.keys(clues).length,g.found.map(k=>'<details open><summary>'+clues[k].title+'</summary><p>'+clues[k].text+'</p></details>').join('')||'Папка пока пуста. Осмотри место происшествия.');break
@@ -158,9 +175,10 @@ async function act(a){
  case 'duo':duo();break
  case 'host':close();host();break
  case 'join':role='guest';if(!link.join($('#code').value.split('room=').pop().split('&')[0]))$('#status').textContent='Вставь код из 24 символов или ссылку приглашения';break
- case 'copy':{const url=location.origin+location.pathname+'?v=4#room='+link.code;try{await navigator.clipboard.writeText(url);notify('Ссылка скопирована')}catch{prompt('Приглашение',url)}break}
+ case 'copy':{const url=location.origin+location.pathname+'?v=5#room='+link.code;try{await navigator.clipboard.writeText(url);notify('Ссылка скопирована')}catch{prompt('Приглашение',url)}break}
  case 'phone':phone();break
- case 'call':link.voice(!['active','waiting'].includes(voice));break
+ case 'call':{const enable=!['active','waiting'].includes(voice);link.voice(enable);if(enable&&dlg.open&&$('#voice'))close();break}
+ case 'decline':link.voice(false);break
  }
 }
 document.onclick=e=>{let b=e.target.closest('[data-a]');if(b)act(b.dataset.a)}
@@ -169,7 +187,7 @@ document.onsubmit=e=>{e.preventDefault();if(e.target.id==='stamp')return finishC
 menu()
 const invited=new URLSearchParams(location.hash.slice(1)).get('room')||params.get('room')
 if(invited){
- modal('Связь с Маяком','<p>Ты играешь за Эксперта. Приглашение открыто. Оставь эту вкладку активной, пока устанавливается связь.</p><input type="hidden" id="code"><div class="stack"><p id="status"></p>'+btn('join','Повторить подключение')+'</div>')
+ modal('Связь с Маяком','<p>Ты — выживший Эксперт. Звони Маяку, спрашивай дорогу и сообщай коды дверей. Оставь эту вкладку активной, пока устанавливается связь.</p><input type="hidden" id="code"><div class="stack"><p id="status"></p>'+btn('join','Повторить подключение')+'</div>')
  $('#code').value=invited;act('join')
 }
 else if(!watch&&sessionStorage.mlHost&&performance.getEntriesByType('navigation')[0]?.type==='reload')host(sessionStorage.mlHost)

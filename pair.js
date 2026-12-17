@@ -1,12 +1,13 @@
+import {blank,packet,navigation,operate,cameras,gate} from './city.js'
 import {documentFor} from './protocols.js'
-import {desks,chapters,times,roles,kind,route,tally,finale} from './signal.js'
-import {lead,masks,reward,special} from './leads.js'
+import {desks,chapters,times,roles,kind,route,tally,finale} from './signal.js?v=5'
+import {lead,masks,reward,special} from './leads.js?v=5'
 import {mountTask} from './tasks.js?v=4'
 
 const tasks=[['stairs','driver'],['escape','evidence'],['stairsUp','reserve']]
 const danger=[
  ['Вагон начинает движение. За стёклами рты повторяют твои слова. Стрелка уйдёт через несколько секунд.','Окно рубки выгибается под тяжестью тел. Рычаг можно перевести только один раз.'],
- ['Вода под досками вздувается пузырями. Из щелей вырастают серые пальцы.','Толпа наваливается на ограждение. Скобы выходят из камня.'],
+ ['Вода под досками вздувается пузырями. Из щелей вырастают серые пальцы.','На мониторе толпа наваливается на ограждение. Привод затвора перегревается.'],
  ['Хор замирает. Человек с твоим лицом делает шаг из лифта.','К люку подходят четверо. Каждый уверяет, что это он. Ответь тому, кого узнал эксперт.']
 ]
 const objective=['Сверьте маршрут и сохраните линию связи для передачи дела.','Сверьте причал и частоту, чтобы вызвать паром.','Отличите живые голоса от подделки и выведите хор.']
@@ -17,19 +18,29 @@ const finalQuiz=[
 ]
 const endOptions=['Вести хор на «Вегу»','Уйти с семьями на пароме','Продолжать передачу с крыши']
 const two=m=>[3,5,6].includes(m)
-const valid=(a,j)=>a&&[0,1,...(j%2||j===6||two(a.m)?[2]:[])].includes(a.c)&&Number.isInteger(a.damage)&&a.damage>=0&&a.damage<=30&&(j===6?[0,1,2].includes(a.answer):j%2?[0,1,2,3].includes(a.answer):masks.includes(a.m)&&typeof a.ok==='boolean')
+const valid=(a,j)=>a&&[0,1].includes(a.system)&&Number.isInteger(a.cost)&&a.cost>=0&&a.cost<=24&&[0,1,...(j%2||j===6||two(a.m)?[2]:[])].includes(a.c)&&Number.isInteger(a.damage)&&a.damage>=0&&a.damage<=30&&(j===6?[0,1,2].includes(a.answer):j%2?[0,1,2,3].includes(a.answer):masks.includes(a.m)&&typeof a.ok==='boolean')
 export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify,chat,assist}){
- const other=1-r,code=link.code,key='duo4-'+code+'-'+r
+ const other=1-r,code=link.code,key='duo5-'+code+'-'+r
  const load=()=>JSON.parse(localStorage.getItem(key)||'null')
  let {logs,d}=load()||{logs:[[],[]],d:{stage:0}}
- let lastMsg='',tick,cleanup,stopped=false,seen=false
+ let view=0,lastMsg='',tick,cleanup,stopped=false,seen=false
  const history=()=>Array.from({length:Math.min(...logs.map(l=>l.length))},(_,j)=>[logs[0][j],logs[1][j]])
  const save=()=>localStorage.setItem(key,JSON.stringify({logs,d}))
- const push=()=>link.send({type:'pair4',logs,cover:d.cover?d.stage:-1})
+ const push=()=>link.send({type:'pair5',logs,stage:d.stage,device:d.me,cover:d.cover?d.stage:-1})
  const poll=setInterval(()=>{if(link.connected)push()},2500)
  function receive(p){
-  if(p?.type!=='pair4'||!Array.isArray(p.logs)||p.logs.length!==2||!p.logs.every(l=>Array.isArray(l)&&l.length<=7&&l.every(valid)))return
+  if(p?.type!=='pair5'||!Array.isArray(p.logs)||p.logs.length!==2||!p.logs.every(l=>Array.isArray(l)&&l.length<=7&&l.every(valid)))return
   const was=history().length
+  const peer=packet(p.device)
+  const changed=peer&&p.stage===was&&was===d.stage&&peer.rev>(d.them?.rev||0)
+  if(changed){
+   d.them=peer;save()
+   const panel=document.querySelector('#wall')
+   if(panel&&was<7)panel.innerHTML=cameras(was,view,d.me,d.them,code,true)
+   if(!d.me.open&&!d.me.done&&logs[r].length===was&&!finale(history(),code)){
+    sound.play(peer.open?'good':'radio');draw()
+   }
+  }
   if(p.cover===was&&was%2&&was<6&&!d.protected&&logs[r].length===was&&p.logs[other].length>was){
    d.protected=true
    if(d.until)d.until+=8000
@@ -44,7 +55,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
  function finish(c){
   const j=history().length
   if(logs[r].length>j||j===7)return
-  const a={c,ok:!!d.ok,m:d.m||0,answer:d.answer??-1,damage:d.damage||0}
+  const a={c,system:(r?d.me:d.them).mode,cost:r?0:d.me.cost,ok:!!d.ok,m:d.m||0,answer:d.answer??-1,damage:d.damage||0}
   if(!valid(a,j))return
   logs[r].push(a);save();push();draw()
  }
@@ -57,7 +68,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   const t=tally(h,code)
   return '<p>Для дела нужны пять верных расчётов из шести, три доказательства и оба верных сигнала в трамвае. Для парома — три обхода или быстрых выхода и оба сигнала на воде. Для хора — четыре свидетеля или спасения и оба пароля у крыши.</p>'+
    note('Точные расчёты · '+t.checks+' / 6')+['Дело','Паром','Хор'].map((x,n)=>note(x+' · '+[t.proof,t.paths+t.lights,t.witness+t.rescues][n]+' / '+[3,3,4][n]+'　Связь '+t.links[n]+'/2')).join('')+
-   h.map((pair,j)=>'<h3>'+times[j]+' · '+chapters[j]+'</h3>'+pair.map((a,k)=>{
+   h.map((pair,j)=>'<h3>'+times[j]+' · '+chapters[j]+'</h3><small>'+gate(j,code).systems[pair[1].system][0]+' · '+gate(j,code).ways[gate(j,code).lane(pair[1].system)]+' · Потери на пути '+pair[0].cost+'</small>'+pair.map((a,k)=>{
     if(j===6)return '<p>'+roles[k]+' · '+endOptions[a.c]+'</p>'
     const n=j>>1
     if(j%2){const z=route(n,k,h[j-1],code);return '<p>'+roles[k]+' · '+z.title+'<br>'+z.answers[a.answer]+(z.correct===a.answer?' ✓':' ×')+' · '+[z.a,z.b,'Не успели'][a.c]+'</p>'}
@@ -69,7 +80,11 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   if(stopped)return
   clearInterval(tick)
   const h=history(),j=h.length,n=j>>1,end=finale(h,code),t=tally(h,code),waiting=logs[r].length>j
-  if(j!==d.stage){lastMsg='';d={stage:j};save()}
+  if(j!==d.stage){if(document.querySelector('#wall'))close();lastMsg='';d={stage:j};save()}
+  d.me??=blank();d.them??=blank()
+  const gateOpen=r?d.me.open:d.me.done
+  const onStreet=!end&&!gateOpen&&!waiting
+  const system=(r?d.me:d.them).mode
   let art=r?'roof':'morgue',title='',text='',buttons='',aside='',q
   if(end){
    const endings=JSON.parse(localStorage['ml-pair-ends']||'[]')
@@ -77,6 +92,8 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
    title=end[0];text='<p>'+end[1]+'</p>'+note('Верных расчётов · '+t.checks+' / 6<br>Записано доказательств · '+t.proof+'　Верных сигналов · '+t.links.reduce((a,b)=>a+b,0)+' / 6')
    buttons=action('log','Разобрать ваши решения')+btn('menu','В главное меню')
    art='quay'
+  }else if(onStreet){
+   ;({title,text,buttons,aside,art}=navigation({j,r,d,code}))
   }else if(j===6){
    title='Тринадцатый голос';art='roof'
    text='<p>Вы встречаетесь под антенной. Впервые голос рядом с тобой совпадает с движением губ. Вера говорит по рации, что детей было двенадцать. Тринадцатый голос в записи принадлежит Карпову. Он зачитывал список погибших, пока родители покупали билеты второй раз.</p>'
@@ -133,16 +150,24 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
    buttons=btn('phone','Связаться с напарником','Smartphone','action primary')+action('log','Проверить дело')
    if(q)buttons=(d.cover?note('Сигнал передан. В режиме выживания у напарника 8 дополнительных секунд.'):go('cover','Отвлечь заражённых · +8 секунд напарнику'))+buttons
   }
-  document.body.className='game coop'
+  if(r&&!onStreet&&!end){
+    art='roof'
+    text='<small class="remoteLabel">Сеть города · Удалённый доступ с крыши</small>'+text
+  }
+  if(!end&&!onStreet&&!waiting&&system>=0&&!d.until)text='<small class="systemLog">'+gate(j,code).systems[system][0]+' · '+(system?(j===6?'ускоренный проход':'запас времени в погоне'):'прикрытие маршрута')+'</small>'+text
+  document.body.className='game coop'+(onStreet&&r?' dispatch':'')
   document.querySelector('#bg').style.backgroundImage='url(art/'+art+'.webp)'
   sound.scene(end?'ending':art,40)
-  const hp=Math.max(0,t.hp[r]-(d.damage||0)-(d.lock&&two(d.m)?10:0))
-  main.innerHTML='<header><div class="brand">'+roles[r]+' · '+hp+' ♥</div><nav>'+btn('duo-log','Дело','FolderOpen','tool')+btn('phone','Телефон','Smartphone','tool')+soundBtn()+tool('duo-menu','Menu','Меню')+'</nav></header><div class="pairScreen"><section>'+tag(end?'Итог · Дело 018':times[j]+'　'+chapters[j])+'<h1>'+title+'</h1>'+text+'<div class="stack">'+buttons+'</div></section><aside>'+aside+'</aside></div><footer><span id="other">'+roles[other]+' · '+(logs[other].length>j?'решение принято':'на линии')+'</span><span id="status">'+(link.connected?'Связь установлена':'Восстанавливаем связь…')+'</span></footer>'
+  const hp=Math.max(0,t.hp[r]-d.me.cost-(d.damage||0)-(d.lock&&two(d.m)?10:0))
+  main.innerHTML='<header><div class="brand">'+roles[r]+' · '+hp+' ♥</div><nav>'+(r&&!end?btn('duo-wall','Камеры','ScanLine','tool'):'')+btn('call','Позвонить','Phone','tool voiceAction')+btn('duo-log','Дело','FolderOpen','tool')+btn('phone','Телефон','Smartphone','tool')+soundBtn()+tool('duo-menu','Menu','Меню')+'</nav></header><div class="pairScreen"><section>'+tag(end?'Итог · Дело 018':times[j]+'　'+chapters[j])+'<h1>'+title+'</h1>'+text+'<div class="stack">'+buttons+'</div></section><aside>'+aside+'</aside></div><footer><span id="other">'+roles[other]+' · '+(logs[other].length>j?'решение принято':'на линии')+'</span><span id="status">'+(link.connected?'Связь установлена':'Восстанавливаем связь…')+'</span></footer>'
   if(!end){
    const box=document.createElement('button');box.id='inbox';box.dataset.a='phone'
    document.querySelector('.pairScreen section .stack').before(box)
    box.textContent=lastMsg
   }
+  document.dispatchEvent(new Event('voice-ui'))
+  const unlock=document.querySelector('#unlock')
+  if(unlock)unlock.onsubmit=e=>{e.preventDefault();e.stopPropagation();act('city-unlock'+unlock.querySelector('input').value)}
   const form=document.querySelector('#protocol')
   if(form)form.onsubmit=e=>{
    e.preventDefault();e.stopPropagation()
@@ -155,13 +180,14 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   window.scrollTo(0,0)
   if(q&&!waiting&&d.answer!=null)document.querySelector('.urgent')?.scrollIntoView({block:'center'})
   if(q&&!waiting&&!end&&d.answer!=null&&!assist){
-   d.until??=Date.now()+(d.protected?26000:18000);save()
+   if(system===1||h[j-1]?.[1].system===1)d.fast=true
+   d.until??=Date.now()+18000+(d.protected?8000:0)+(d.fast?5000:0);save()
    let last=0
    function clock(){
     let left=Math.ceil((d.until-Date.now())/1000)
     if(left<=0){close();sound.play('bad');finish(2);return}
     document.querySelector('.urgent strong').textContent=left+' с'
-    document.querySelector('.bar').style.width=left/(d.protected?26:18)*100+'%'
+    document.querySelector('.bar').style.width=left/(18+(d.protected?8:0)+(d.fast?5:0))*100+'%'
     if(last!==left)sound.play('heartbeat');last=left
    }
    tick=setInterval(clock,100);clock()
@@ -169,6 +195,20 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
  }
  function act(a){
   const h=history(),j=h.length,n=j>>1,i=+a.at(-1)
+  if(r&&a==='wall'&&j<7){
+   view=j
+   return modal('Камеры города','<div id="wall">'+cameras(j,view,d.me,d.them,code,true)+'</div>','taskWindow')
+  }
+  if(r&&j<7&&a.startsWith('city-view')){
+   view=i;document.querySelector('#wall').innerHTML=cameras(j,i,d.me,d.them,code,true);return
+  }
+  if(a.startsWith('city-')&&j<7&&!finale(h,code)){
+   const send=text=>{if(link.send({type:'chat',text})){chat(true,text);sound.play('send');notify('Отправлено')}else notify('Связь прервана')}
+   if(operate(a.slice(5),j,r,d,code,send,notify)){
+    save();push();sound.play(d.me.open?'good':'radio');draw()
+   }
+   return
+  }
   if(a==='cover'){
    if(!d.cover&&logs[r].length>j){d.cover=true;save();push();draw();sound.play('radio')}
    return
