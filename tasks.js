@@ -8,16 +8,16 @@ const types = {
   rush: ['Footprints', 'Бесшумное движение']
 };
 
-export function mountTask(root, { id, task, sound, assist = false, boost = false, onWin, onMiss }) {
+export function mountTask(root, { id, task, sound, assist = false, boost = false, selected=0, onSelect, onWin, onMiss }) {
   const panel = document.createElement('section');
   panel.className = 'mtask';
   const [symbol, label] = types[task.type];
   panel.innerHTML = `
     <div class="mt-kind">${icon(symbol, 17)} ${label}</div>
     <h2 class="mt-title">${task.title}</h2>
-    <p class="mt-note">${task.hint}</p>
+    <p class="mt-note">${task.type==='search'?'Касание закрепляет след навсегда. Выбери один или добавь второй за 10 здоровья.':task.hint}</p>
     <div class="mt-body"></div>
-    ${assist || boost ? `<div class="mt-tools">
+    ${(assist || boost) && task.type!=='search' ? `<div class="mt-tools">
       <span>${icon('Zap', 15)} ${assist ? 'Сюжетный режим' : 'Маяк помогает'}</span>
       ${assist ? '<button type="button" class="mt-skip">Пропустить ' + icon('ArrowRight', 16) + '</button>' : ''}
     </div>` : ''}`;
@@ -34,14 +34,14 @@ export function mountTask(root, { id, task, sound, assist = false, boost = false
     cancelAnimationFrame(raf);
     panel.remove();
   }
-  function win(delay = 520) {
+  function win(delay = 520, mask = 0) {
     if (won || stopped) return;
     won = true;
     panel.classList.add('mt-complete');
     const finish = () => {
       if (stopped || !panel.isConnected) return;
       cleanup();
-      onWin();
+      onWin(mask);
     };
     if (delay) timer = setTimeout(finish, delay);
     else finish();
@@ -54,8 +54,8 @@ export function mountTask(root, { id, task, sound, assist = false, boost = false
     }
     raf = requestAnimationFrame(tick);
   }
-  if (assist) on(el('.mt-skip'), 'click', () => win(0));
-  const options = { id, task, boost, assist, onMiss, win, animate, body, el, on,
+  if (assist && task.type!=='search') on(el('.mt-skip'), 'click', () => win(0));
+  const options = { id, task, selected, onSelect, boost, assist, onMiss, win, animate, body, el, on,
     play: name => sound?.play(name), done: () => won || stopped };
   ({ search: searchTask, signal: signalTask, rush: rushTask })[task.type](options);
   return cleanup;
@@ -69,7 +69,7 @@ const photographs = {
   foyer: ['tracks', [[19, 57, 25, 55], [50, 61, 25, 55], [82, 59, 25, 55]]]
 };
 
-function searchTask({ id, task, boost, assist, body, el, on, win, play, done }) {
+function searchTask({ id, task, selected, onSelect, boost, assist, body, el, on, win, play, done }) {
   const [file, areas] = photographs[id];
   const src = 'art/' + file + '.webp';
   const found = new Set();
@@ -85,7 +85,7 @@ function searchTask({ id, task, boost, assist, body, el, on, win, play, done }) 
     </div>
     <div class="mt-list">${task.targets.map((name, i) => `<span><b>${pad(i + 1)}</b>${name}</span>`).join('')}</div>
     <div class="mt-row mt-find">
-      <span class="mt-help" role="status">Нажми на каждую деталь на снимке.</span>
+      <span class="mt-help" role="status">Отметь одну или две детали на снимке.</span>
       <button type="button" class="mt-aid">${icon('Focus', 17)} <span></span></button>
     </div>`;
   const photo = el('.mt-photo'), lens = el('.mt-lens'), aid = el('.mt-aid'), help = el('.mt-help');
@@ -99,6 +99,9 @@ function searchTask({ id, task, boost, assist, body, el, on, win, play, done }) 
   }
   highlight(clues);
   on(aid, 'click', () => highlight(!clues));
+  const seal=document.createElement('button')
+  seal.className='action primary';seal.style.width='100%';seal.disabled=true;seal.textContent='Выбери след';body.append(seal)
+  on(seal,'click',()=>{if(found.size)win(0,[...found].reduce((x,i)=>x|(1<<i),0))})
   function inspect(i) {
     if (done()) return;
     if (i < 0) {
@@ -106,8 +109,10 @@ function searchTask({ id, task, boost, assist, body, el, on, win, play, done }) 
       help.textContent = clues ? 'Выбери участок с меткой.' : 'Здесь ничего нет. Попробуй другую часть снимка.';
       return;
     }
+    if(found.has(i)){help.textContent=task.details[i];return}
+    if(found.size>=2){help.textContent='Два следа уже закреплены.';return}
     if (!found.has(i)) {
-      found.add(i);
+      found.add(i);onSelect?.([...found].reduce((x,k)=>x|(1<<k),0));
       points[i].classList.add('mt-found');
       labels[i].classList.add('mt-found');
       points[i].firstElementChild.innerHTML = labels[i].firstElementChild.innerHTML = icon('Check', 15);
@@ -116,8 +121,9 @@ function searchTask({ id, task, boost, assist, body, el, on, win, play, done }) 
     }
     help.textContent = task.details[i];
     lens.classList.remove('mt-show');
-    if (found.size === areas.length) win(820);
+    seal.disabled=false;seal.textContent=found.size===1?'Идти по одному следу':'Связать два следа · −10'
   }
+  for(let k=0;k<3;k++)if(selected&(1<<k))inspect(k)
   function magnify(x, y, touch = false) {
     const w = photo.clientWidth, h = photo.clientHeight;
     if (!w || !h) return;

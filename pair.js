@@ -1,0 +1,201 @@
+import {documentFor} from './protocols.js'
+import {desks,chapters,times,roles,kind,route,tally,finale} from './signal.js'
+import {lead,masks,reward,special} from './leads.js'
+import {mountTask} from './tasks.js?v=4'
+
+const tasks=[['stairs','driver'],['escape','evidence'],['stairsUp','reserve']]
+const danger=[
+ ['Вагон начинает движение. За стёклами рты повторяют твои слова. Стрелка уйдёт через несколько секунд.','Окно рубки выгибается под тяжестью тел. Рычаг можно перевести только один раз.'],
+ ['Вода под досками вздувается пузырями. Из щелей вырастают серые пальцы.','Толпа наваливается на ограждение. Скобы выходят из камня.'],
+ ['Хор замирает. Человек с твоим лицом делает шаг из лифта.','К люку подходят четверо. Каждый уверяет, что это он. Ответь тому, кого узнал эксперт.']
+]
+const objective=['Сверьте маршрут и сохраните линию связи для передачи дела.','Сверьте причал и частоту, чтобы вызвать паром.','Отличите живые голоса от подделки и выведите хор.']
+const damageText=['Вагон ушёл не на тот путь. Зацепило дверью.','За неверный сигнал пришлось расплатиться прыжком в ледяную воду.','На голос откликнулся заражённый. Ты вырываешься в последний момент.']
+const finalQuiz=[
+ ['Как отличить живого человека от голоса на ленте?',['Назвать его по имени','Попросить закончить новую фразу','Попросить повторить позывной']],
+ ['Что выдало монтаж в первом прощании?',['Лишняя секунда тишины','Крик чайки на одном и том же слоге','Два разных тембра']]
+]
+const endOptions=['Вести хор на «Вегу»','Уйти с семьями на пароме','Продолжать передачу с крыши']
+const two=m=>[3,5,6].includes(m)
+const valid=(a,j)=>a&&[0,1,...(j%2||j===6||two(a.m)?[2]:[])].includes(a.c)&&Number.isInteger(a.damage)&&a.damage>=0&&a.damage<=30&&(j===6?[0,1,2].includes(a.answer):j%2?[0,1,2,3].includes(a.answer):masks.includes(a.m)&&typeof a.ok==='boolean')
+export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify,chat,assist}){
+ const other=1-r,code=link.code,key='duo4-'+code+'-'+r
+ const load=()=>JSON.parse(localStorage.getItem(key)||'null')
+ let {logs,d}=load()||{logs:[[],[]],d:{stage:0}}
+ let lastMsg='',tick,cleanup,stopped=false,seen=false
+ const history=()=>Array.from({length:Math.min(...logs.map(l=>l.length))},(_,j)=>[logs[0][j],logs[1][j]])
+ const save=()=>localStorage.setItem(key,JSON.stringify({logs,d}))
+ const push=()=>link.send({type:'pair4',logs,cover:d.cover?d.stage:-1})
+ const poll=setInterval(()=>{if(link.connected)push()},2500)
+ function receive(p){
+  if(p?.type!=='pair4'||!Array.isArray(p.logs)||p.logs.length!==2||!p.logs.every(l=>Array.isArray(l)&&l.length<=7&&l.every(valid)))return
+  const was=history().length
+  if(p.cover===was&&was%2&&was<6&&!d.protected&&logs[r].length===was&&p.logs[other].length>was){
+   d.protected=true
+   if(d.until)d.until+=8000
+   save();notify('Напарник отвлёк заражённых · +8 секунд');sound.play('radio')
+  }
+  for(let n of [other,r])if(p.logs[n].length>logs[n].length)logs[n]=p.logs[n]
+  if(!seen){seen=true;push()}
+  if(history().length!==was){save();draw();sound.play('sms');push()}
+  else if(logs[other].length>was){save();const el=document.querySelector('#other');if(el)el.textContent=roles[other]+' · решение принято'}
+ }
+ function stop(){stopped=true;clearInterval(poll);clearInterval(tick);cleanup?.()}
+ function finish(c){
+  const j=history().length
+  if(logs[r].length>j||j===7)return
+  const a={c,ok:!!d.ok,m:d.m||0,answer:d.answer??-1,damage:d.damage||0}
+  if(!valid(a,j))return
+  logs[r].push(a);save();push();draw()
+ }
+ const action=(a,t,cls='choice')=>btn('duo-'+a,t,'',cls)
+ const go=(a,t)=>action(a,t,'action primary')
+ const tag=t=>'<div class="tag">'+t+'</div>'
+ const note=t=>'<div class="note">'+t+'</div>'
+ function table(q){return '<div class="pairTable">'+tag('Ключ для напарника')+q.table.map(([x,y],i)=>'<div><button class="sendKey" data-a="duo-key'+i+'"><span>'+x+'</span><b>'+y+'</b></button></div>').join('')+'<small>Нажми строку, чтобы отправить расшифровку.</small>'+'</div>'}
+ function journal(h){
+  const t=tally(h,code)
+  return '<p>Для дела нужны пять верных расчётов из шести, три доказательства и оба верных сигнала в трамвае. Для парома — три обхода или быстрых выхода и оба сигнала на воде. Для хора — четыре свидетеля или спасения и оба пароля у крыши.</p>'+
+   note('Точные расчёты · '+t.checks+' / 6')+['Дело','Паром','Хор'].map((x,n)=>note(x+' · '+[t.proof,t.paths+t.lights,t.witness+t.rescues][n]+' / '+[3,3,4][n]+'　Связь '+t.links[n]+'/2')).join('')+
+   h.map((pair,j)=>'<h3>'+times[j]+' · '+chapters[j]+'</h3>'+pair.map((a,k)=>{
+    if(j===6)return '<p>'+roles[k]+' · '+endOptions[a.c]+'</p>'
+    const n=j>>1
+    if(j%2){const z=route(n,k,h[j-1],code);return '<p>'+roles[k]+' · '+z.title+'<br>'+z.answers[a.answer]+(z.correct===a.answer?' ✓':' ×')+' · '+[z.a,z.b,'Не успели'][a.c]+'</p>'}
+    const [id,,,,names]=desks[n][k],l=lead(id,a.m)
+    return '<p>'+roles[k]+' · '+names.filter((_,i)=>a.m&(1<<i)).join(' + ')+'<br>'+l[0]+' · '+(a.ok?'Расчёт верен':'Ошибка в хронологии')+'<br>'+(a.c===2?special(id,a.m)[0]:l[2+a.c])+'</p>'
+   }).join('')).join('')
+ }
+ function draw(){
+  if(stopped)return
+  clearInterval(tick)
+  const h=history(),j=h.length,n=j>>1,end=finale(h,code),t=tally(h,code),waiting=logs[r].length>j
+  if(j!==d.stage){lastMsg='';d={stage:j};save()}
+  let art=r?'roof':'morgue',title='',text='',buttons='',aside='',q
+  if(end){
+   const endings=JSON.parse(localStorage['ml-pair-ends']||'[]')
+   if(!endings.includes(end[0])){endings.push(end[0]);localStorage['ml-pair-ends']=JSON.stringify(endings)}
+   title=end[0];text='<p>'+end[1]+'</p>'+note('Верных расчётов · '+t.checks+' / 6<br>Записано доказательств · '+t.proof+'　Верных сигналов · '+t.links.reduce((a,b)=>a+b,0)+' / 6')
+   buttons=action('log','Разобрать ваши решения')+btn('menu','В главное меню')
+   art='quay'
+  }else if(j===6){
+   title='Тринадцатый голос';art='roof'
+   text='<p>Вы встречаетесь под антенной. Впервые голос рядом с тобой совпадает с движением губ. Вера говорит по рации, что детей было двенадцать. Тринадцатый голос в записи принадлежит Карпову. Он зачитывал список погибших, пока родители покупали билеты второй раз.</p>'
+   const [prompt,options]=finalQuiz[r]
+   if(d.answer==null){text+=note('Капитан проверяет ваши показания по отдельности. '+prompt);buttons=options.map((a,i)=>action('answer'+i,a)).join('')}
+   else{text+=note('Обсудите, куда уходить. Каждый подтверждает свой путь. Разные ответы разлучат вас.');buttons=endOptions.map((x,i)=>action('pick'+i,x)).join('')}
+   aside=journal(h).split('<h3>')[0]
+  }else if(j%2===0&&d.plan!=null){
+   const f=documentFor(n,r,code)
+   art=desks[n][r][1];title=f.title
+   text='<p>'+f.text+'</p>'+note(f.question)
+   aside=tag('Передай напарнику')+'<p>'+f.msg+'</p>'+action('fact','Переслать выписку')
+   buttons='<form id="protocol"><input aria-label="Расчёт" maxlength="5" autocomplete="off" inputmode="numeric" placeholder="'+(n===2&&r?'Секунды':'ЧЧ:ММ')+'" required><button class="action primary">Заверить</button></form><small>Попроси вторую часть у напарника. Один ответ. Ошибка стоит 12 здоровья. Для полного дела нужно 5 из 6 точных расчётов на двоих.</small>'
+  }else if(j%2===0){
+   const [id,b,name,story,names]=desks[n][r];art=b;title=name
+   if(!d.lock){
+    text='<p>'+story+'</p>'+note('Выбери один след или свяжи два. Второй стоит 10 здоровья. Остальные будут утрачены.')
+    buttons=names.map((x,i)=>action('mark'+i,((d.m&(1<<i))?'✓　':'＋　')+x,(d.m&(1<<i))?'choice advised':'choice')).join('')
+    if(d.m)buttons+=go('lock',two(d.m)?'Сопоставить два следа · −10':'Идти по одному следу')
+    aside='<img class="snapshot" alt="'+name+'" src="art/'+({foyer:'tracks',port:'roof',pier:'quay',mast:'station'}[id]||id)+'.webp">'
+   }else{
+    const l=lead(id,d.m);title=l[0];text='<p>'+l[1]+'</p>'+note('От твоего действия зависит, куда попадёт '+roles[other]+'.')
+    buttons=[0,1].map(c=>action('pick'+c,l[c+2]+' · '+kind[reward(id,d.m,c)])).join('')
+    if(two(d.m)){
+     const [label,k]=special(id,d.m)
+     buttons+=action('pick2',label+' · '+[...k].map(x=>kind[x]).join(' + '),'choice rare')
+    }
+    aside=tag('Взято в работу')+'<p>'+names.filter((_,i)=>d.m&(1<<i)).join(' + ')+'</p>'
+   }
+   if(j&&!d.lock){
+    const a=h[j-1][r],ok=a.answer===route(n-1,r,h[j-2],code).correct
+    text=note((ok?'Сигнал принят. ':damageText[n-1]+' −25. ')+(a.c===2?'Не успели. −45.':a.c===0?'Удалось помочь человеку. −10.':'Проход свободен.'))+text
+   }
+  }else{
+   q=route(n,r,h[j-1],code);art=q.art;title=q.title
+   const incoming=h[j-1][other],from=desks[n][other][0]
+   const detail=incoming.c===2?special(from,incoming.m)[2]:lead(from,incoming.m)[2+incoming.c]
+   text=note(h[j-1][r].ok?'Хронология подтверждена.':'Ошибка в расчёте. Пока ты сверял записи, мёртвые подошли вплотную. −12.')+note(roles[other]+' · '+detail)+'<p>'+q.text+'</p>'
+   aside=note(q.signal+' Передай это напарнику и попроси расшифровку.')+action('share','Передать наблюдение')+table(q)
+   if(!d.done)buttons=go('task',r?'Поймать частоту':'Пройти мимо заражённых')
+   else if(d.answer==null){
+    text+=note(q.question+' Ключ от твоего сигнала есть только у напарника. Сначала обменяйтесь расшифровками. После ответа начнётся погоня.')
+    buttons=q.answers.map((x,i)=>action('answer'+i,x)).join('')
+   }else{
+    text=note('Передано · '+q.answers[d.answer])+'<p>'+danger[n][r]+'</p>'
+    buttons=(assist?'':'<div class="urgent"><div class="tag">Промедление смертельно · <strong></strong></div><div class="bar"></div></div>')+action('pick0',q.a+' · −10')+action('pick1',q.b)
+   }
+  }
+  if(waiting&&!end){
+   if(q)aside=note(q.signal)+action('share','Передать наблюдение')+table(q)
+   if(!q&&j<6){const f=documentFor(n,r,code);aside=tag('Для напарника')+'<p>'+f.msg+'</p>'+action('fact','Переслать выписку')}
+   title='Решение передано'
+   text=note('Твой выбор зафиксирован. '+(q?'Помоги напарнику расшифровать сигнал по таблице.':'Обсудите следующий шаг по телефону.'))
+   buttons=btn('phone','Связаться с напарником','Smartphone','action primary')+action('log','Проверить дело')
+   if(q)buttons=(d.cover?note('Сигнал передан. В режиме выживания у напарника 8 дополнительных секунд.'):go('cover','Отвлечь заражённых · +8 секунд напарнику'))+buttons
+  }
+  document.body.className='game coop'
+  document.querySelector('#bg').style.backgroundImage='url(art/'+art+'.webp)'
+  sound.scene(end?'ending':art,40)
+  const hp=Math.max(0,t.hp[r]-(d.damage||0)-(d.lock&&two(d.m)?10:0))
+  main.innerHTML='<header><div class="brand">'+roles[r]+' · '+hp+' ♥</div><nav>'+btn('duo-log','Дело','FolderOpen','tool')+btn('phone','Телефон','Smartphone','tool')+soundBtn()+tool('duo-menu','Menu','Меню')+'</nav></header><div class="pairScreen"><section>'+tag(end?'Итог · Дело 018':times[j]+'　'+chapters[j])+'<h1>'+title+'</h1>'+text+'<div class="stack">'+buttons+'</div></section><aside>'+aside+'</aside></div><footer><span id="other">'+roles[other]+' · '+(logs[other].length>j?'решение принято':'на линии')+'</span><span id="status">'+(link.connected?'Связь установлена':'Восстанавливаем связь…')+'</span></footer>'
+  if(!end){
+   const box=document.createElement('button');box.id='inbox';box.dataset.a='phone'
+   document.querySelector('.pairScreen section .stack').before(box)
+   box.textContent=lastMsg
+  }
+  const form=document.querySelector('#protocol')
+  if(form)form.onsubmit=e=>{
+   e.preventDefault();e.stopPropagation()
+   const raw=form.querySelector('input').value.trim().replace(':','')
+   const seconds=n===2&&r
+   if(!(seconds?/^\d{1,2}$/:/^\d{3,4}$/).test(raw))return notify(seconds?'Введи секунды':'Введи время, например 01:25')
+   d.ok=raw.padStart(seconds?2:4,'0')===documentFor(n,r,code).correct
+   finish(d.plan)
+  }
+  window.scrollTo(0,0)
+  if(q&&!waiting&&d.answer!=null)document.querySelector('.urgent')?.scrollIntoView({block:'center'})
+  if(q&&!waiting&&!end&&d.answer!=null&&!assist){
+   d.until??=Date.now()+(d.protected?26000:18000);save()
+   let last=0
+   function clock(){
+    let left=Math.ceil((d.until-Date.now())/1000)
+    if(left<=0){close();sound.play('bad');finish(2);return}
+    document.querySelector('.urgent strong').textContent=left+' с'
+    document.querySelector('.bar').style.width=left/(d.protected?26:18)*100+'%'
+    if(last!==left)sound.play('heartbeat');last=left
+   }
+   tick=setInterval(clock,100);clock()
+  }
+ }
+ function act(a){
+  const h=history(),j=h.length,n=j>>1,i=+a.at(-1)
+  if(a==='cover'){
+   if(!d.cover&&logs[r].length>j){d.cover=true;save();push();draw();sound.play('radio')}
+   return
+  }
+  if(a==='log')return modal('Общее дело',journal(h))
+  if(a==='menu')return modal('На связи','<div class="stack">'+btn('close','Продолжить')+(r?btn('copy','Скопировать приглашение'):'')+btn('menu','Выйти из комнаты')+'</div>')
+  if(a==='share'||a==='fact'||a.startsWith('key')){
+   const msg=a.startsWith('key')?route(n,r,h[j-1],code).table[i].join(' → '):a==='fact'?documentFor(n,r,code).msg:route(n,r,h[j-1],code).signal
+   if(link.send({type:'chat',text:msg})){chat(true,msg);notify('Наблюдение отправлено')}else notify('Связь прервана')
+   return
+  }
+  if(logs[r].length>j||finale(h,code))return
+  if(a.startsWith('mark')){
+   const m=(d.m||0)^(1<<i)
+   if(m===7)return notify('Третий след не успеть. Сними одну отметку.')
+   d.m=m
+  }else if(a==='lock'){d.lock=true;sound.play('evidence')}
+  else if(a.startsWith('answer'))d.answer=i
+  else if(a.startsWith('pick')&&j%2===0&&j<6)d.plan=i
+  else if(a.startsWith('pick'))return finish(d.until&&Date.now()>=d.until?2:i)
+  else if(a==='task'){
+   modal('','<div id="task"></div>','taskWindow')
+   cleanup=mountTask(document.querySelector('#task'),{id:tasks[n][r],task:{type:r?'signal':'rush',title:chapters[j],hint:objective[n]},assist,sound,onMiss:()=>{d.damage=Math.min(30,(d.damage||0)+4);save();return Math.max(0,tally(h,code).hp[r]-d.damage)},onWin:()=>{close();d.done=true;save();draw()}})
+   return
+  }
+  save();draw()
+ }
+ draw();push()
+ return {act,receive,stop,push,message(text){lastMsg=roles[other]+' · '+text;const el=document.querySelector('#inbox');if(el)el.textContent=lastMsg},cancel:()=>cleanup?.()}
+}
