@@ -1,3 +1,4 @@
+import {mapView,liveBar,shoot,viewer,validPhoto,photoName} from './tracking.js'
 import {blank,packet,navigation,operate,cameras,gate} from './city.js'
 import {documentFor} from './protocols.js'
 import {desks,chapters,times,roles,kind,route,tally,finale} from './signal.js?v=5'
@@ -26,15 +27,54 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
  let view=0,lastMsg='',tick,cleanup,stopped=false,seen=false
  const history=()=>Array.from({length:Math.min(...logs.map(l=>l.length))},(_,j)=>[logs[0][j],logs[1][j]])
  const save=()=>localStorage.setItem(key,JSON.stringify({logs,d}))
+ const photosKey=key+'-photos'
+ const album=JSON.parse(sessionStorage.getItem(photosKey)||'[]').filter(validPhoto)
+ const pending=new Map()
+ let frameArt='morgue',extra='',lastMap=''
+ function refresh(){
+  if(!r)return
+  const j=Math.min(history().length,6),w=d.them||blank()
+  const sig=[j,w.pos,w.done,link.connected,album.at(-1)?.id].join('/')
+  if($('#cityMap')&&lastMap!==sig){$('#cityMap').innerHTML=mapView(j,w,link.connected,album);lastMap=sig}
+  if($('#tracker')&&$('#tracker').dataset.state!==sig){$('#tracker').innerHTML=liveBar(j,w,link.connected,album);$('#tracker').dataset.state=sig}
+ }
+ function $(sel){return document.querySelector(sel)}
+ function remember(p,mine){
+  album.push(p);if(album.length>40)album.shift()
+  try{sessionStorage.setItem(photosKey,JSON.stringify(album))}catch{}
+  chat(mine,photoName(p),false,p);refresh()
+ }
+ function sendPhoto(p){
+  if(!link.connected||!link.send({type:'shot',p})){
+    $('#snap').textContent='Нет связи · повторить';return false
+  }
+  pending.set(p.id,{p,at:Date.now(),attempt:0})
+  close();remember(p,true);notify('Снимок отправлен · ожидаем подтверждение');return true
+ }
+ function photoPacket(msg){
+  if(r&&msg.type==='shot'&&validPhoto(msg.p)){
+   link.send({type:'receipt',id:msg.p.id})
+   if(!album.some(p=>p.id===msg.p.id))remember(msg.p,false)
+  }else if(!r&&msg.type==='receipt'&&pending.delete(msg.id))notify('Маяк получил снимок')
+ }
  const push=()=>link.send({type:'pair5',logs,stage:d.stage,device:d.me,cover:d.cover?d.stage:-1})
- const poll=setInterval(()=>{if(link.connected)push()},2500)
+ const poll=setInterval(()=>{refresh()
+  if(!link.connected)return
+  push()
+  for(const [id,f] of pending){
+   if(Date.now()-f.at<4000)continue
+   if(++f.attempt>4){pending.delete(id);notify('Нет подтверждения доставки. Проверь связь.');continue}
+   f.at=Date.now();link.send({type:'shot',p:f.p})
+  }
+ },2500)
  function receive(p){
+  if(p?.type==='shot'||p?.type==='receipt')return photoPacket(p)
   if(p?.type!=='pair5'||!Array.isArray(p.logs)||p.logs.length!==2||!p.logs.every(l=>Array.isArray(l)&&l.length<=7&&l.every(valid)))return
   const was=history().length
   const peer=packet(p.device)
   const changed=peer&&p.stage===was&&was===d.stage&&peer.rev>(d.them?.rev||0)
   if(changed){
-   d.them=peer;save()
+   d.them=peer;save();refresh()
    const panel=document.querySelector('#wall')
    if(panel&&was<7)panel.innerHTML=cameras(was,view,d.me,d.them,code,true)
    if(!d.me.open&&!d.me.done&&logs[r].length===was&&!finale(history(),code)){
@@ -155,11 +195,15 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
     text='<small class="remoteLabel">Сеть города · Удалённый доступ с крыши</small>'+text
   }
   if(!end&&!onStreet&&!waiting&&system>=0&&!d.until)text='<small class="systemLog">'+gate(j,code).systems[system][0]+' · '+(system?(j===6?'ускоренный проход':'запас времени в погоне'):'прикрытие маршрута')+'</small>'+text
+  frameArt=art
+  extra=!r&&!onStreet&&!waiting&&!end&&j<6&&j%2===0&&d.plan==null?['body','film','tracks'][n]:''
   document.body.className='game coop'+(onStreet&&r?' dispatch':'')
   document.querySelector('#bg').style.backgroundImage='url(art/'+art+'.webp)'
   sound.scene(end?'ending':art,40)
   const hp=Math.max(0,t.hp[r]-d.me.cost-(d.damage||0)-(d.lock&&two(d.m)?10:0))
-  main.innerHTML='<header><div class="brand">'+roles[r]+' · '+hp+' ♥</div><nav>'+(r&&!end?btn('duo-wall','Камеры','ScanLine','tool'):'')+btn('call','Позвонить','Phone','tool voiceAction')+btn('duo-log','Дело','FolderOpen','tool')+btn('phone','Телефон','Smartphone','tool')+soundBtn()+tool('duo-menu','Menu','Меню')+'</nav></header><div class="pairScreen"><section>'+tag(end?'Итог · Дело 018':times[j]+'　'+chapters[j])+'<h1>'+title+'</h1>'+text+'<div class="stack">'+buttons+'</div></section><aside>'+aside+'</aside></div><footer><span id="other">'+roles[other]+' · '+(logs[other].length>j?'решение принято':'на линии')+'</span><span id="status">'+(link.connected?'Связь установлена':'Восстанавливаем связь…')+'</span></footer>'
+  main.innerHTML='<header><div class="brand">'+roles[r]+' · '+hp+' ♥</div><nav>'+(r?btn('duo-map','Карта','Map','tool fieldTool'):!end?btn('duo-shoot','Снять фото','Camera','tool fieldTool'):'')+(r&&!end?btn('duo-wall','Камеры','ScanLine','tool'):'')+btn('call','Позвонить','Phone','tool voiceAction')+btn('duo-log','Дело','FolderOpen','tool')+btn('phone','Телефон','Smartphone','tool')+soundBtn()+tool('duo-menu','Menu','Меню')+'</nav></header><div class="pairScreen"><section>'+tag(end?'Итог · Дело 018':times[j]+'　'+chapters[j])+'<h1>'+title+'</h1>'+text+'<div class="stack">'+buttons+'</div></section><aside>'+aside+'</aside></div><footer><span id="other">'+roles[other]+' · '+(logs[other].length>j?'решение принято':'на линии')+'</span><span id="status">'+(link.connected?'Связь установлена':'Восстанавливаем связь…')+'</span></footer>'
+  if(r&& !end)main.querySelector('header').insertAdjacentHTML('afterend','<div id="tracker"></div>')
+  refresh()
   if(!end){
    const box=document.createElement('button');box.id='inbox';box.dataset.a='phone'
    document.querySelector('.pairScreen section .stack').before(box)
@@ -195,6 +239,28 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
  }
  function act(a){
   const h=history(),j=h.length,n=j>>1,i=+a.at(-1)
+  if(r&&a==='map'){
+   modal('Карта города','<div id="cityMap"></div>','taskWindow')
+   lastMap='';refresh()
+   $('#cityMap').onkeydown=e=>{if(e.target.classList.contains('sitePin')&&['Enter',' '].includes(e.key)){e.preventDefault();act(e.target.dataset.a.slice(4))}}
+   return
+  }
+  if(r&&a==='requestPhoto'){
+   const text='Пришли фото обстановки. Отметь то, что вызывает сомнения.'
+   if(link.send({type:'chat',text})){chat(true,text);$('#cityMap [data-a="duo-requestPhoto"]').textContent='Запрос отправлен'}
+   else $('#cityMap [data-a="duo-requestPhoto"]').textContent='Нет связи · повторить'
+   return
+  }
+  if(r&&a.startsWith('locate')){
+   view=i
+   return modal('Камеры города','<div id="wall">'+cameras(Math.min(j,6),view,d.me,d.them,code,true)+'</div>','taskWindow')
+  }
+  if(a.startsWith('pic-')){
+   const p=album.find(x=>x.id===a.slice(4))
+   if(p)return modal('Снимок Эксперта',viewer(p,code,r,album),'taskWindow')
+   return notify('Снимок больше не хранится')
+  }
+  if(!r&&a==='shoot'&&j<7&&!finale(h,code))return shoot({j,walker:d.me,operator:d.them,art:frameArt,detail:extra,code,modal,sound,send:sendPhoto})
   if(r&&a==='wall'&&j<7){
    view=j
    return modal('Камеры города','<div id="wall">'+cameras(j,view,d.me,d.them,code,true)+'</div>','taskWindow')
@@ -237,5 +303,5 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   save();draw()
  }
  draw();push()
- return {act,receive,stop,push,message(text){lastMsg=roles[other]+' · '+text;const el=document.querySelector('#inbox');if(el)el.textContent=lastMsg},cancel:()=>cleanup?.()}
+ return {act,receive,stop,push,refresh,message(text){lastMsg=roles[other]+' · '+text;const el=document.querySelector('#inbox');if(el)el.textContent=lastMsg},cancel:()=>cleanup?.()}
 }

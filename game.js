@@ -1,4 +1,5 @@
-import {pairGame} from './pair.js?v=5'
+import {thumb} from './tracking.js'
+import {pairGame} from './pair.js?v=6'
 import {lead,reward,special, masks} from './leads.js?v=5'
 let pair
 function startPair(){
@@ -12,7 +13,7 @@ import * as night from './watch.js?v=3'
 const params=new URLSearchParams(location.search), watch=params.has('watch')&&!params.has('room')&&!location.hash.includes('room=')
 const {scenes,clues}=watch?night:original,total=watch?5:10
 if(watch)document.title='Ночная вахта · Мёртвая линия'
-import {icon as i} from './icons.js'
+import {icon as i} from './icons.js?v=6'
 import {Soundscape} from './audio.js'
 import {createLink} from './online.js?v=3'
 import {mountTask} from './tasks.js?v=4'
@@ -21,7 +22,7 @@ const read=(k,d)=>JSON.parse(localStorage.getItem((watch?'ml-watch-':'ml-')+k)||
 let g,role='',status='',voice='off',timer,cleanup,nt,playing=false,assist=read('assist',false),audio=read('sound',true),messages=[],remote='',ends=read('ends',[]),deadline=0
 const link=createLink({onStatus(s,d){status=d;update();if(s==='connected')startPair()},onMessage(p){
  if(p?.type==='chat'&&typeof p.text==='string')chat(false,p.text.slice(0,350))
- if(p?.type==='pair5')pair?.receive(p)
+ if(['pair5','shot','receipt'].includes(p?.type))pair?.receive(p)
 },onVoice(s,d){voice=s;update();if(s==='requested'){sound.play('sms');if(!dlg.open)phone()}if(s==='error')alert(d)}})
 const btn=(a,t,k='',cls='action')=>'<button class="'+cls+'" data-a="'+a+'" title="'+t+'">'+(k?i(k):'')+'<span>'+t+'</span></button>'
 const tool=(a,k,t)=>'<button class="tool" data-a="'+a+'" title="'+t+'" aria-label="'+t+'">'+i(k)+'</button>'
@@ -88,8 +89,8 @@ function pick(j){
  if(c.reply){chat(true,c.reply,true);link.send({type:'chat',text:c.reply})}
  g.id=c.to;enter()
 }
-function chat(mine,text,script=false){
- messages.push({mine,text});messages=messages.slice(-80);if(playing&&!role){g.messages=messages;save()}
+function chat(mine,text,script=false,photo=null){
+ messages.push({mine,text,photo});messages=messages.slice(-80);if(playing&&!role){g.messages=messages;save()}
  if(!mine){pair?.message(text);sound.play('sms');if(!script&&!$('.log'))notify('Новое сообщение • '+text.slice(0,48))}
  update()
 }
@@ -104,15 +105,15 @@ function callUI(){
 }
 document.addEventListener('voice-ui',callUI)
 function update(){
- callUI()
+ pair?.refresh();callUI()
  document.querySelectorAll('#status').forEach(el=>el.textContent=status)
  if($('#voice'))$('#voice').textContent=({active:'Завершить разговор',waiting:'Отменить вызов',requested:'Принять звонок'})[voice]||'Позвонить'
  if($('#remote')&&remote){let s=scenes[remote];$('#remote').textContent=time(s)+' · '+s.location+' · '+s.title+' — '+(s.objective||s.ending?.summary||'')}
- let box=$('.log');if(!box)return;box.innerHTML='';for(let m of messages){let b=document.createElement('div');b.className='bubble'+(m.mine?' mine':'');b.textContent=m.text;box.append(b)}box.scrollTop=box.scrollHeight
+ let box=$('.log');if(!box)return;box.innerHTML='';for(let m of messages){let b=document.createElement('div');b.className='bubble'+(m.mine?' mine':'');b.textContent=m.text;if(m.photo&&role)b.insertAdjacentHTML('beforeend',thumb(m.photo,link.code));box.append(b)}box.scrollTop=box.scrollHeight
 }
 const prompts={guest:['Куда идти?','Видишь меня на камере?','Открой дверь, я на месте.','За мной идут. Отвлеки их!'],host:['Стой, впереди заражённые.','Назови код с панели.','Вижу тебя. Проход чист.','Беги, я их отвлеку!']}
 function phone(){
- modal(role==='host'?'Эксперт':watch?'Эксперт':'Маяк',(role?'<small id="status"></small><button class="row" data-a="call">'+i('Phone',17)+'<span id="voice"></span></button><button data-a="decline" hidden>Отклонить</button>':'<small>Одиночная игра · сюжетные сообщения</small>')+'<div class="log"></div>'+(role?'<div class="prompts">'+prompts[role].map((x,i)=>btn('prompt'+i,x,'','choice')).join('')+'</div>':'')+(role?'<form><input required maxlength="350" autocomplete="off" placeholder="Сообщение…">'+tool('send','Send','Отправить')+'</form>':'<small>Ответы отправляются при выборе реплик в истории.</small>'))
+ modal(role==='host'?'Эксперт':watch?'Эксперт':'Маяк',(role?'<small id="status"></small><button class="row" data-a="call">'+i('Phone',17)+'<span id="voice"></span></button><button data-a="decline" hidden>Отклонить</button>':'<small>Одиночная игра · сюжетные сообщения</small>')+'<div class="log"></div>'+(role?'<div class="prompts">'+(role==='guest'?btn('duo-shoot','Снять фото','Camera','choice'):btn('duo-map','Открыть карту','Map','choice'))+prompts[role].map((x,i)=>btn('prompt'+i,x,'','choice')).join('')+'</div>':'')+(role?'<form><input required maxlength="350" autocomplete="off" placeholder="Сообщение…">'+tool('send','Send','Отправить')+'</form>':'<small>Ответы отправляются при выборе реплик в истории.</small>'))
  update()
 }
 function duo(code=''){
@@ -132,6 +133,7 @@ async function act(a){
  if(!link.send({type:'chat',text}))return alert('Связь потеряна. Повтори сообщение после подключения.')
  chat(true,text);sound.play('send');return
  }
+ if(a==='duo-reply')return phone()
  if(a.startsWith('duo-'))return pair?.act(a.slice(4))
  if(a.startsWith('lead')){
  const c=Number(a.slice(-1)),l=lead(g.id,g.mask),k=reward(g.id,g.mask,c)
@@ -167,7 +169,7 @@ async function act(a){
  case 'settings':modal('Настройки','<p>В режиме выживания у тебя от 14 до 20 секунд на срочное решение. В сюжетном режиме таймер отключён и задания можно пропускать.</p>'+btn('mode',assist?'Включить режим выживания':'Включить сюжетный режим'));break
  case 'mode':assist=!assist;store('assist',assist);close();if(playing)render();notify(assist?'Сюжетный режим':'Режим выживания');break
  case 'watch':location.href='?watch=1';break
- case 'original':location.href='?v=5';break
+ case 'original':location.href='?v=6';break
  case 'help':if(watch){modal('Ночная вахта','<p>Ты — Маяк. Помоги эксперту добраться до крыши, найди детей и раскрой подлог. Сверяй показания с уликами, настраивай рацию и отвечай на сообщения выбором реплик.</p><p>Красная шкала означает, что промедление грозит гибелью. В настройках можно отключить таймер. У этой истории отдельное сохранение.</p>');break}modal('Как играть','<p>Ты судмедэксперт. Найди подлог в списке погибших и доберись до близкого человека на крыше вокзала к 03:00.</p><p>Осматривай снимки, проверяй показания и собирай улики. Капитан попросит выбрать три доказательства из папки и назвать точное время. Для спасения всех подтверди подлог, заранее посади хор на катер и вызови паром для взрослых. Часы идут по сюжету.</p><p>Красная шкала означает смертельную опасность. Выбери действие до конца отсчёта. Телефон и меню не останавливают таймер. Промахи в погонях отнимают здоровье.</p><p>В одиночку отвечай репликами из сюжета. Вдвоём вы расследуете отдельное дело. Каждый выбирает следы, меняет маршрут напарника и расшифровывает его сигнал. Для связи открой телефон. Для разговора оба игрока должны разрешить микрофон.</p>');break
  case 'archive':modal('Финалы · '+ends.length+' / '+total,(watch?'':'<h3>Дело 018 · Вдвоём</h3>'+(JSON.parse(localStorage['ml-pair-ends']||'[]').map(t=>'<p>'+t.replace(/[<>]/g,'')+'</p>').join('')||'<small>Совместных финалов пока нет.</small>')+'<h3>Дело 017 · Соло</h3>')+Object.entries(scenes).filter(([,s])=>s.ending).map(([k,s])=>'<p>'+s.ending.id+'　'+(ends.includes(k)?s.title+'<small>'+s.ending.summary+'</small>':'Не открыт')+'</p>').join(''));break
  case 'case':modal('Улики · '+g.found.length+' / '+Object.keys(clues).length,g.found.map(k=>'<details open><summary>'+clues[k].title+'</summary><p>'+clues[k].text+'</p></details>').join('')||'Папка пока пуста. Осмотри место происшествия.');break
@@ -175,7 +177,7 @@ async function act(a){
  case 'duo':duo();break
  case 'host':close();host();break
  case 'join':role='guest';if(!link.join($('#code').value.split('room=').pop().split('&')[0]))$('#status').textContent='Вставь код из 24 символов или ссылку приглашения';break
- case 'copy':{const url=location.origin+location.pathname+'?v=5#room='+link.code;try{await navigator.clipboard.writeText(url);notify('Ссылка скопирована')}catch{prompt('Приглашение',url)}break}
+ case 'copy':{const url=location.origin+location.pathname+'?v=6#room='+link.code;try{await navigator.clipboard.writeText(url);notify('Ссылка скопирована')}catch{prompt('Приглашение',url)}break}
  case 'phone':phone();break
  case 'call':{const enable=!['active','waiting'].includes(voice);link.voice(enable);if(enable&&dlg.open&&$('#voice'))close();break}
  case 'decline':link.voice(false);break
