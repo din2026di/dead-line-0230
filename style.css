@@ -123,3 +123,15 @@ dialog.taskWindow>.photoFrame.enlarged{max-height:none;width:100%;cursor:zoom-ou
  .fieldTools{top:55px;left:8px}
  #roomView #grab{bottom:175px}
 }
+.medkit .feedBtn{padding:5px 8px;min-height:32px;font:13px Plex;color:#bcecff;background:#102732;border-color:#427387;margin-bottom:3px;flex:none}
+.bodycam{position:fixed;right:14px;bottom:60px;width:min(254px,53vw);max-height:88dvh;background:#050d12;border:1px solid #44707e;border-radius:9px;overflow:hidden;box-shadow:0 12px 37px #000b;z-index:2500;color:#d9f4ff;line-height:1.2}
+.bodycam.large{width:min(580px,94vw)}
+body .bodycam header{display:flex;align-items:center;justify-content:flex-end;position:static;padding:3px 4px;gap:2px;min-height:32px;margin:0;background:#0d222b;cursor:move;touch-action:none;user-select:none}
+.bodycam strong{margin-right:auto;letter-spacing:.04em;font:11px monospace;white-space:nowrap}
+.bodycam[data-active=yes] strong{color:#8dfbd5}
+body .bodycam header button{font:18px Plex;padding:0;width:30px;height:30px;min-width:0;min-height:0;border:0;border-radius:5px;background:#ffffff0d;color:white}
+.bodycam video,.bodycam img{display:block;width:100%;height:auto;max-height:min(39dvh,350px);object-fit:contain;background:#020507;margin:0}
+.bodycam.large :is(video,img){max-height:68dvh}
+.bodycam output{display:block;padding:6px 9px;color:#afd3de;font:12px Plex}
+.bodycam[hidden],.bodycam [hidden]{display:none}
+@media(max-width:500px){.medkit>div:has(.feedBtn){flex-wrap:wrap;gap:4px}.medkit .feedBtn{font-size:12px}.medkit>div:has(.feedBtn) small{display:none}.bodycam{width:198px;max-width:96vw}}

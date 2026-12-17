@@ -1,3 +1,4 @@
+import {bodycam} from './bodycam.js?v=17'
 import {streetMap} from './district.js?v=15'
 import {applyKit,health,remainingKits} from './aid.js?v=14'
 import {mapView,liveBar,shoot,viewer,validPhoto,photoName} from './tracking.js?v=13'
@@ -23,6 +24,7 @@ const endOptions=['Вести хор на «Вегу»','Уйти с семья�
 const two=m=>[3,5,6].includes(m)
 const valid=(a,j)=>a&&(a.kits==null||Number.isInteger(a.kits)&&a.kits>=0&&a.kits<=5)&&(a.healed==null||Number.isInteger(a.healed)&&a.healed>=0&&a.healed<=164)&&[0,1].includes(a.system)&&Number.isInteger(a.cost)&&a.cost>=0&&a.cost<=24&&[0,1,...(j%2||j===6||two(a.m)?[2]:[])].includes(a.c)&&Number.isInteger(a.damage)&&a.damage>=0&&a.damage<=30&&(j===6?[0,1,2].includes(a.answer):j%2?[0,1,2,3].includes(a.answer):masks.includes(a.m)&&typeof a.ok==='boolean')
 export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify,chat,assist}){
+ const feed=bodycam(r,link)
  const other=1-r,code=link.code,key='duo5-'+code+'-'+r
  const load=()=>JSON.parse(localStorage.getItem(key)||'null')
  let {logs,d}=load()||{logs:[[],[]],d:{stage:0}}
@@ -53,7 +55,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
    send.firstElementChild.textContent='Выживший · '+(ready?vitals.hp:'—')+' / 100 ♥'
   }
  }
- const aidPanel='<div class="medkit"><div><b class="kitCount"></b><small></small></div><button data-a="duo-self" disabled><b></b>Лечить себя +50</button><button data-a="duo-heal" disabled><b></b>Отправить выжившему +50</button></div>'
+ const aidPanel='<div class="medkit"><div><button class="feedBtn" data-a="duo-bodycam">Нагрудная камера</button><b class="kitCount"></b><small></small></div><button data-a="duo-self" disabled><b></b>Лечить себя +50</button><button data-a="duo-heal" disabled><b></b>Отправить выжившему +50</button></div>'
  function medicalNotice(text){
   sound.play('good')
   notify(text)
@@ -155,6 +157,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   }
  },2500)
  function receive(p){
+  if(p?.type==='bodycam')return feed.receive(p)
   if(p?.type==='lure'&&!r&&p.j===d.stage){$('#roomView')?.onlure?.();return}
   if(p?.type==='walk'&&r&&p.j===d.stage){
    const street=p.street===true,limitX=street?17:4,limitZ=street?22:4.1
@@ -196,7 +199,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   if(history().length!==was){save();draw();sound.play('sms');push()}
   else if(logs[other].length>was){save();const el=document.querySelector('#other');if(el)el.textContent=roles[other]+' · решение принято'}
  }
- function stop(){stopped=true;clearInterval(poll);clearInterval(tick);cleanup?.()}
+ function stop(){feed.stop();stopped=true;clearInterval(poll);clearInterval(tick);cleanup?.()}
  function finish(c){
   const j=history().length
   if(logs[r].length>j||j===7)return
@@ -357,6 +360,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   }
  }
  function act(a){
+  if(a==='bodycam'&&r)return feed.open()
   const h=history(),j=h.length,n=j>>1,i=+a.at(-1)
   if(r&&a==='self'){
    if(!selfStock()||finale(h,code))return
@@ -447,8 +451,8 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
     else if(a.startsWith('move')&&d.me.pos===g.lane(d.them.mode))act('explore')
    }
    const capture=shot=>shoot({j,walker,operator,art:g.art,code,modal,sound,send:sendPhoto,shot})
-   import('./explore.js?v=15').then(({enterRoom})=>{
-    if(root.isConnected)cleanup=enterRoom(root,{j,code,pin,pose,switchZone,gear:zones.gear,sound,capture,position,roomState,interact,injure,incoming:()=>lastMsg})
+   import('./explore.js?v=17').then(({enterRoom})=>{
+    if(root.isConnected)cleanup=enterRoom(root,{feed,j,code,pin,pose,switchZone,gear:zones.gear,sound,capture,position,roomState,interact,injure,incoming:()=>lastMsg})
    }).catch(err=>{
     console.error(err)
     if(root.isConnected)root.innerHTML='<div>Не удалось открыть 3D. Проверь WebGL и соединение.'+action('shoot','Открыть обычную камеру')+'</div>'

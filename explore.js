@@ -21,7 +21,7 @@ function snapshot(canvas){
   }
  }
 }
-export function enterRoom(root,{j,code,pose,pin,switchZone,gear={taken:[]},sound,capture,position,roomState,interact,incoming,injure=()=>0}){
+export function enterRoom(root,{feed,j,code,pose,pin,switchZone,gear={taken:[]},sound,capture,position,roomState,interact,incoming,injure=()=>0}){
  const $=s=>root.querySelector(s)
  if(!renderer||renderer.getContext().isContextLost())renderer=new T.WebGLRenderer({antialias:true,powerPreference:'low-power'})
  const {camera,scene,update,reflect,clear,dispose}= (pose.street?street:build)(renderer,j,code,pin)
@@ -234,8 +234,10 @@ export function enterRoom(root,{j,code,pose,pin,switchZone,gear={taken:[]},sound
   if(option&&door.textContent!==option[1]){door.textContent=option[1];door.disabled=!option[0]}
   if(sms.textContent!==incoming())sms.textContent=incoming()
   if(now>report){position(pose);report=now+430}
-  update(now);render();raf=requestAnimationFrame(loop)
+  update(now);render();feed?.frame(canvas);raf=requestAnimationFrame(loop)
  }
+ render()
+ feed?.start(canvas)
  raf=requestAnimationFrame(loop)
- return ()=>{dead=true;controller.abort();clearTimeout(msgTimer);clearTimeout(sensorTimer);cancelAnimationFrame(raf);position(null);hands.dispose();models.dispose();dispose();canvas.remove();renderer.renderLists.dispose()}
+ return ()=>{feed?.start(null);dead=true;controller.abort();clearTimeout(msgTimer);clearTimeout(sensorTimer);cancelAnimationFrame(raf);position(null);hands.dispose();models.dispose();dispose();canvas.remove();renderer.renderLists.dispose()}
 }
