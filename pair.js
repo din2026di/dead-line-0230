@@ -1,3 +1,4 @@
+import {streetMap} from './district.js?v=15'
 import {applyKit,health,remainingKits} from './aid.js?v=14'
 import {mapView,liveBar,shoot,viewer,validPhoto,photoName} from './tracking.js?v=13'
 import {blank,packet,navigation,operate,cameras,gate} from './city.js?v=14'
@@ -103,7 +104,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   const p=localPoint
   if(!p||p.j!==d.stage||!link.connected||Date.now()-p.at>3200){el.innerHTML='';return}
   const marks=p.pack.map(a=>'<circle cx="'+a.x*10+'" cy="'+a.z*10+'" fill="#ff4840" r="3" stroke="'+(a.hunt?'#ffede3':'#3e1413')+'"/>').join('')
-  el.innerHTML='<svg viewBox="-45 -50 90 100" aria-label="Положение в комнате"><rect x="-42" y="-47" width="84" height="94" fill="#192b34" stroke="#6995a3"/><path d="M-35 -45h18m8 0h18m9 0h18" stroke="#e5aa54" stroke-width="3"/><rect x="-12" y="-6" width="24" height="12" fill="#647b7e"/><g transform="translate('+p.x*10+' '+p.z*10+') rotate('+p.dir+')"><path d="M0 0L-10 -19 L10 -19 Z" fill="#74e6ff55"/><circle r="3" fill="#87f3ff"/></g>'+marks+'</svg><div>Эксперт в 3D<br><small>Красные точки — заражённые. Сирена отвлечёт их на 6 секунд.</small><button class="choice" data-a="duo-lure" '+(p.wait?'disabled':'')+'>'+(p.wait?'Сирена · '+p.wait+' с':'Отвлечь сиреной')+'</button></div>'
+  el.innerHTML=(p.street?streetMap(p)+'<div>Эксперт на улице': '<svg viewBox="-45 -50 90 100" aria-label="Положение в комнате"><rect x="-42" y="-47" width="84" height="94" fill="#192b34" stroke="#6995a3"/><path d="M-35 -45h18m8 0h18m9 0h18" stroke="#e5aa54" stroke-width="3"/><rect x="-12" y="-6" width="24" height="12" fill="#647b7e"/><g transform="translate('+p.x*10+' '+p.z*10+') rotate('+p.dir+')"><path d="M0 0L-10 -19 L10 -19 Z" fill="#74e6ff55"/><circle r="3" fill="#87f3ff"/></g>'+marks+'</svg><div>Эксперт в 3D')+'<br><small>Красные точки — заражённые. Сирена отвлечёт их на 6 секунд.</small><button class="choice" data-a="duo-lure" '+(p.wait?'disabled':'')+'>'+(p.wait?'Сирена · '+p.wait+' с':'Отвлечь сиреной')+'</button></div>'
  }
  let frameArt='morgue',extra='',lastMap=''
  function refresh(){
@@ -148,9 +149,10 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
  function receive(p){
   if(p?.type==='lure'&&!r&&p.j===d.stage){$('#roomView')?.onlure?.();return}
   if(p?.type==='walk'&&r&&p.j===d.stage){
-   const pack=Array.isArray(p.pack)?p.pack.slice(0,2).filter(a=>Number.isFinite(a?.x)&&Math.abs(a.x)<4&&Number.isFinite(a.z)&&Math.abs(a.z)<4.1):[]
+   const street=p.street===true,limitX=street?17:4,limitZ=street?22:4.1
+   const pack=Array.isArray(p.pack)?p.pack.slice(0,2).filter(a=>Number.isFinite(a?.x)&&Math.abs(a.x)<limitX&&Number.isFinite(a.z)&&Math.abs(a.z)<limitZ):[]
    const wait=Number.isInteger(p.wait)&&p.wait>0&&p.wait<=18?p.wait:0
-   localPoint=[p.x,p.z,p.dir].every(Number.isFinite)&&Math.abs(p.x)<4&&Math.abs(p.z)<4.1&&Math.abs(p.dir)<=360?{j:p.j,x:p.x,z:p.z,dir:p.dir,pack,wait,at:Date.now()}:null
+   localPoint=[p.x,p.z,p.dir].every(Number.isFinite)&&Math.abs(p.x)<limitX&&Math.abs(p.z)<limitZ&&Math.abs(p.dir)<=360?{j:p.j,x:p.x,z:p.z,dir:p.dir,street,taken:Array.isArray(p.taken)?p.taken.slice(0,3):[],pack,wait,at:Date.now()}:null
    floorMap();return
   }
   if(p?.type==='shot'||p?.type==='receipt')return photoPacket(p)
@@ -291,7 +293,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
    d.heardChase=true;save();sound.play(j===5?'mimic':'lunge')
   }
   if(!r&&!end&&!waiting&&d.answer==null){
-   aside='<button class="startRoom" data-a="duo-explore"><b>Осмотреться в 3D</b><small>360°　·　Пройти к уликам　·　Снять фото</small></button>'+aside
+   aside='<button class="startRoom" data-a="duo-explore"><b>Осмотреться в 3D</b><small>360°　·　Выйти на улицу　·　Снять фото</small></button>'+aside
   }
   frameArt=art
   extra=!r&&!onStreet&&!waiting&&!end&&j<6&&j%2===0&&d.plan==null?['body','film','tracks'][n]:''
@@ -393,7 +395,9 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
    const root=$('#roomView'),walker={...d.me},operator={...d.them}
    const g=gate(j,code),pos=walker.pos
    const pin=pos>=0&&operator.mode>=0&&g.lane(operator.mode)===pos?{pos,value:g.pin(pos)}:null
-   const pose=poses[j]??={x:0,z:2.86,yaw:0,pitch:-.012,low:false}
+   const zones=poses[j]??={street:false,gear:{taken:[]}}
+   const pose=zones[zones.street?'outside':'inside']??={street:zones.street,x:0,z:zones.street?19.9:2.86,yaw:0,pitch:-.012,low:false}
+   const switchZone=()=>{zones.street=!zones.street;act('explore')}
    function injure(){
     if(logs[r].length>j||d.stage!==j)return 0
     const old=d.damage||0
@@ -401,11 +405,11 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
     save();draw()
     return d.damage-old
    }
-   const position=v=>link.connected&&link.send(v?{type:'walk',j,x:v.x,z:v.z,dir:(-v.yaw*180/Math.PI)%360,wait:Math.ceil(v.cooldown||0),pack:v.pack.map(a=>({x:a.x,z:a.z,hunt:a.mode==='hunt'}))}:{type:'walk',j})
+   const position=v=>link.connected&&link.send(v?{type:'walk',j,street:v.street,taken:zones.gear.taken,x:v.x,z:v.z,dir:(-v.yaw*180/Math.PI)%360,wait:Math.ceil(v.cooldown||0),pack:v.pack.map(a=>({x:a.x,z:a.z,hunt:a.mode==='hunt'}))}:{type:'walk',j})
    const roomState=()=>{
     if(d.me.done||logs[r].length>j)return null
-    const mode=d.them.mode,idx=Math.round(pose.x/2.58),lane=idx+1
-    const near=pose.z<-2.62&&Math.abs(pose.x-2.58*idx)<1.07
+    const mode=d.them.mode,spacing=pose.street?9:2.58,idx=Math.round(pose.x/spacing),lane=idx+1
+    const near=pose.z<(pose.street?-19:-2.62)&&lane>=0&&lane<=2&&Math.abs(pose.x-spacing*idx)<(pose.street?2:1.07)
     if(mode<0)return near?['ask','Спросить «Куда идти?»']:null
     if(d.me.pos===g.lane(mode)){
      if(!near||lane!==d.me.pos)return ['','Вернись к двери «'+g.ways[d.me.pos]+'»']
@@ -423,8 +427,8 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
     else if(a.startsWith('move')&&d.me.pos===g.lane(d.them.mode))act('explore')
    }
    const capture=shot=>shoot({j,walker,operator,art:g.art,code,modal,sound,send:sendPhoto,shot})
-   import('./explore.js?v=13').then(({enterRoom})=>{
-    if(root.isConnected)cleanup=enterRoom(root,{j,code,pin,pose,sound,capture,position,roomState,interact,injure,incoming:()=>lastMsg})
+   import('./explore.js?v=15').then(({enterRoom})=>{
+    if(root.isConnected)cleanup=enterRoom(root,{j,code,pin,pose,switchZone,gear:zones.gear,sound,capture,position,roomState,interact,injure,incoming:()=>lastMsg})
    }).catch(err=>{
     console.error(err)
     if(root.isConnected)root.innerHTML='<div>Не удалось открыть 3D. Проверь WebGL и соединение.'+action('shoot','Открыть обычную камеру')+'</div>'

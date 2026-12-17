@@ -97,3 +97,29 @@ dialog.taskWindow>.photoFrame.enlarged{max-height:none;width:100%;cursor:zoom-ou
  .medkit>div{display:flex;align-items:center;justify-content:space-between;width:100%}
  .medkit button{padding:7px 3px;align-self:stretch}
 }
+.fieldTools,.fight{position:absolute;display:flex;gap:5px}
+.fieldTools{left:12px;top:76px;flex-direction:column;align-items:flex-start}
+#roomView .fieldTools button,#roomView .fight button{background:#07141ee0;border-color:#94b3bc66;border-radius:8px;font-size:12px;padding:8px}
+#roomView #radar{width:88px;padding:0;line-height:0}
+#roomView #radar.expanded{width:min(46vw,230px)}
+#radar svg{width:100%;pointer-events:none}
+#routes{background:#07141eef;padding:8px;max-width:62vw;font-size:12px}
+.fight{right:12px;bottom:calc(147px + env(safe-area-inset-bottom))}
+#roomView .fight button{min-height:44px}
+#roomView #strike{background:#651e1edf;border-color:#fa7d64}
+#roomView #run.lit{background:#266857}
+#roomView #grab{position:absolute;bottom:38%;right:12px;background:#133a30ed;border-color:#80eacc}
+#energy{position:absolute;left:6vw;bottom:calc(147px + env(safe-area-inset-bottom));width:94px;height:10px}
+#roomView #roomHint,#roomView #roomDoor{bottom:calc(201px + env(safe-area-inset-bottom))}
+#roomView #roomHint,#proximity,#roomMsg{pointer-events:none}
+#roomMsg:not(:empty){max-width:55vw;right:9px}
+@media(max-height:540px){
+ .fight{bottom:122px}
+ #roomView #roomDoor{bottom:75px}
+ #roomView #roomHint{bottom:auto;top:68px;max-width:48vw}
+ #roomView #radar{width:65px}
+ #roomView #radar.expanded{width:108px}
+ #energy{bottom:8px}
+ .fieldTools{top:55px;left:8px}
+ #roomView #grab{bottom:175px}
+}

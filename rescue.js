@@ -191,7 +191,7 @@ export function infected(scene,pack){
    rig.position.set(a.x,0,a.z);rig.rotation.y=turn
    hip.position.y=.907-.023*walk*cos(2*step)-strike*.043
    hip.rotation.y=.102*sin(step)*walk
-   spine.rotation.set(.122+.128*running+.173*strike,-hip.rotation.y*.86,.039*cos(step)*walk+lean)
+   spine.rotation.set((a.stun>0?-.44:0)+.122+.128*running+.173*strike,-hip.rotation.y*.86,.039*cos(step)*walk+lean)
    chest.rotation.set(.099+.027*breath,-hip.rotation.y*.81+Math.min(.22,Math.max(-.22,yaw*.37)),.03*breath)
    neck.rotation.set(-.12-.12*running,0,lean*.57)
    head.rotation.set(.037*sin(t*4.4)-.13*running-.22*strike,Math.max(-.44,Math.min(.44,yaw))+.24*sin(t*1.4+index)*(1-running),.043*sin(6*t)-lean*.45)

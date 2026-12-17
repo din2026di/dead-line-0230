@@ -1,15 +1,17 @@
+import {patrolRoute} from './district.js?v=15'
 // Coordinates are metres on the same x/z plane as the walkable room.
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const point=(x,z)=>({x,z})
 const copy=p=>point(p.x,p.z)
 const clamp=(v,n)=>Math.max(-n,Math.min(n,v))
 const angle=a=>Math.atan2(Math.sin(a),Math.cos(a))
-const patrol=[[-1.85,-3.3],[1.84,-2.16],[1.86,1.98],[0,3.54],[-1.82,2.1],[-1.76,-1.44]].map(v=>point(...v))
+const indoor=[[-1.85,-3.3],[1.84,-2.16],[1.86,1.98],[0,3.54],[-1.82,2.1],[-1.76,-1.44]].map(v=>point(...v))
 
 export function pursuit({pose,clear,j,hit=()=>{},cue=()=>{}}){
+ const patrol=pose.street?patrolRoute:indoor
  const pack=pose.pack??=[0,1].map(i=>{
   const side=(j%2?-1:1)*(i?-1:1)
-  return {...point(i?side*1.86:side*.54,i?-1.5:-2.89),yaw:i?side:-side*.22,
+  return {...(pose.street?point(i?-2:1,i?10:-3):point(i?side*1.86:side*.54,i?-1.5:-2.89)),yaw:i?side:-side*.22,
    mode:i?'flank':'wander',target:copy(patrol[i?4:1]),route:i?4:1,step:i*2,
    focus:0,rest:0,attack:0,voice:0,pace:0,alert:0}
  })
@@ -18,13 +20,15 @@ export function pursuit({pose,clear,j,hit=()=>{},cue=()=>{}}){
   const n=Math.ceil(distance(a,b)/.09)
   for(let i=1;i<=n;i++){
    const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n
-   if(!clear(x,z)&&!(sight&&!pose.low&&Math.abs(x)<1.43&&Math.abs(z)<.82))return false
+   if(!clear(x,z)&&!(sight&&!pose.street&&!pose.low&&Math.abs(x)<1.43&&Math.abs(z)<.82))return false
   }
   return true
  }
  // Visibility graph at the corners of the examination table and both aisles.
  const nodes=[]
- for(const x of [-3,-2.15,-1.75,-1.53,0,1.53,1.75,2.15,3])
+ if(pose.street){
+  for(const x of [-14.8,-4.45,0,4.45,14.8])for(const z of [-19,-16.6,-7,-3.45,0,3.45,11,13,16.6,20])if(clear(x,z))nodes.push(point(x,z))
+ }else for(const x of [-3,-2.15,-1.75,-1.53,0,1.53,1.75,2.15,3])
   for(const z of [-3.61,-2.16,-.95,.95,1.87,2.84,3.55])
    if(clear(x,z))nodes.push(point(x,z))
  const graph=nodes.map(a=>nodes.flatMap((b,k)=>a!==b&&line(a,b)?[[k,distance(a,b)]]:[]))
@@ -47,24 +51,31 @@ export function pursuit({pose,clear,j,hit=()=>{},cue=()=>{}}){
   a.mode=mode;a.target=copy(target);a.focus=duration;a.pathTime=0;a.attack=0
  }
  function noise(kind){
-  const radius={step:3.1,soft:.82,shutter:6.7,door:5.8}[kind]||0
+  const radius={run:12,hit:9,step:3.1,soft:.82,shutter:6.7,door:5.8}[kind]||0
   for(const a of pack){
    if(a.rest>0||a.mode==='decoy'||a.mode==='hunt'||a.attack>0||distance(a,pose)>radius)continue
    lock(a,'listen',pose,kind==='step'?3:4.7)
    a.voice=0
   }
  }
- function lure(){
-  if(pose.cooldown>0)return false
-  const target=point(pose.x>0?-1.72:1.72,pose.z>0?-3.51:2.55)
+ function lure(flare=false){
+  if(!flare&&pose.cooldown>0)return false
+  const target=pose.street?point(pose.x>0?-4:4,pose.z>0?-3:3):point(pose.x>0?-1.72:1.72,pose.z>0?-3.51:2.55)
   for(const a of pack){lock(a,'decoy',target,6);a.rest=0}
-  pose.cooldown=18
+  if(!flare)pose.cooldown=18
   return true
  }
  function tick(dt){
   time+=dt;pose.cooldown=Math.max(0,(pose.cooldown||0)-dt)
   let danger=0
   for(const [i,a] of pack.entries()){
+   if(a.stun>0){
+    a.stun=Math.max(0,a.stun-dt);a.pace=0
+    const x=a.x+a.pushX*dt,z=a.z+a.pushZ*dt
+    if(clear(x,z)){a.x=x;a.z=z}
+    a.pushX*=Math.exp(-7*dt);a.pushZ*=Math.exp(-7*dt)
+    continue
+   }
    const d=distance(a,pose),dx=a.x-pose.x,dz=a.z-pose.z
    const visible=d<8&&line(a,pose,true)
    const away=dx*Math.sin(pose.yaw)+dz*Math.cos(pose.yaw)
@@ -143,5 +154,20 @@ export function pursuit({pose,clear,j,hit=()=>{},cue=()=>{}}){
   return danger
  }
  for(const a of pack){a.pathTime=0}
- return {pack,tick,noise,lure}
+ function strike(pipe=false){
+  noise('hit')
+  let victim,range=pipe?2.32:1.55
+  for(const a of pack){
+   const dx=a.x-pose.x,dz=a.z-pose.z,d=Math.hypot(dx,dz)
+   const forward=-dx*Math.sin(pose.yaw)-dz*Math.cos(pose.yaw)
+   if(d<range&&forward>.62*d&&line(pose,a)){victim=a;range=d}
+  }
+  if(!victim)return false
+  lock(victim,'listen',pose,2)
+  victim.stun=pipe?2.45:1.2
+  victim.pushX=(victim.x-pose.x)/range*5
+  victim.pushZ=(victim.z-pose.z)/range*5
+  return true
+ }
+ return {pack,tick,noise,lure,strike}
 }
