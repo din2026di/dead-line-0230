@@ -1,7 +1,7 @@
-import {mapView,liveBar,shoot,viewer,validPhoto,photoName} from './tracking.js?v=11'
+import {mapView,liveBar,shoot,viewer,validPhoto,photoName} from './tracking.js?v=12'
 import {blank,packet,navigation,operate,cameras,gate} from './city.js'
 import {documentFor} from './protocols.js'
-import {desks,chapters,times,roles,kind,route,tally,finale} from './signal.js?v=11'
+import {desks,chapters,times,roles,kind,route,tally,finale} from './signal.js?v=12'
 import {lead,masks,reward,special} from './leads.js?v=5'
 import {mountTask} from './tasks.js?v=4'
 
@@ -338,7 +338,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
     else if(a.startsWith('move')&&d.me.pos===g.lane(d.them.mode))act('explore')
    }
    const capture=shot=>shoot({j,walker,operator,art:g.art,code,modal,sound,send:sendPhoto,shot})
-   import('./explore.js?v=11').then(({enterRoom})=>{
+   import('./explore.js?v=12').then(({enterRoom})=>{
     if(root.isConnected)cleanup=enterRoom(root,{j,code,pin,pose,sound,capture,position,roomState,interact,injure,incoming:()=>lastMsg})
    }).catch(err=>{
     console.error(err)
