@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js'
-import {build} from './world.js'
+import {build} from './world.js?v=9'
 import {gate} from './city.js'
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
@@ -19,8 +19,8 @@ function snapshot(canvas){
 export function enterRoom(root,{j,code,pose,pin,sound,capture,position,roomState,interact,incoming}){
  const $=s=>root.querySelector(s)
  if(!renderer||renderer.getContext().isContextLost())renderer=new T.WebGLRenderer({antialias:true,powerPreference:'low-power'})
- const {camera,scene,clear,dispose}=build(renderer,j,code,pin)
- root.innerHTML='<div class="lens"></div><div class="roomTop"><div><small>ПОЛЕВАЯ КАМЕРА　●</small><b></b></div><button id="tilt">Поворот телефона</button></div><div id="roomMsg"></div><button id="roomDoor" hidden></button><div class="cross"></div><div id="roomHint">Веди пальцем для обзора. Джойстик слева — идти. Обойди стол и проверь оборот кейса.</div><div class="roomPad"><i></i></div><div class="roomZoom"><button id="low">Присесть</button><button id="focal">1×</button></div><button id="take" aria-label="Снять кадр"></button>'
+ const {camera,scene,update,clear,dispose}=build(renderer,j,code,pin)
+ root.innerHTML='<div class="lens"></div><div class="roomTop"><div><small>КАМЕРА　/　0'+(j+1)+'</small><b></b></div><button id="tilt">Поворот телефона</button></div><div id="roomMsg"></div><button id="roomDoor" hidden></button><div class="cross"></div><div id="roomHint">Осмотр — пальцем. Идти — джойстиком слева.</div><div class="roomPad"><i></i></div><div class="roomZoom"><button id="low">Присесть</button><button id="focal">1×</button></div><button id="take" aria-label="Снять кадр"></button>'
  $('.roomTop b').textContent=gate(j,code).location
  const canvas=renderer.domElement,tilt=$('#tilt'),hint=$('#roomHint'),pad=$('.roomPad'),stick=$('.roomPad i')
  $('.lens').append(canvas)
@@ -30,7 +30,7 @@ export function enterRoom(root,{j,code,pose,pin,sound,capture,position,roomState
  function message(s,duration=4200){
   clearTimeout(msgTimer);hint.textContent=s;msgTimer=setTimeout(()=>hint.textContent='',duration)
  }
- message(hint.textContent,7200)
+ message(hint.textContent,4100)
  function sensorOff(){
   window.removeEventListener('deviceorientation',orient);clearTimeout(sensorTimer);gyro=false;base=null;tilt.textContent='Поворот телефона';tilt.classList.remove('lit')
  }
@@ -128,7 +128,7 @@ export function enterRoom(root,{j,code,pose,pin,sound,capture,position,roomState
   if(option&&door.textContent!==option[1]){door.textContent=option[1];door.disabled=!option[0]}
   if(sms.textContent!==incoming())sms.textContent=incoming()
   if(now>report){position(pose);report=now+430}
-  render();raf=requestAnimationFrame(loop)
+  update(now);render();raf=requestAnimationFrame(loop)
  }
  raf=requestAnimationFrame(loop)
  return ()=>{dead=true;controller.abort();clearTimeout(msgTimer);clearTimeout(sensorTimer);cancelAnimationFrame(raf);position(null);dispose();canvas.remove();renderer.renderLists.dispose()}

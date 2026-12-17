@@ -1,4 +1,4 @@
-import {mapView,liveBar,shoot,viewer,validPhoto,photoName} from './tracking.js?v=8'
+import {mapView,liveBar,shoot,viewer,validPhoto,photoName} from './tracking.js?v=9'
 import {blank,packet,navigation,operate,cameras,gate} from './city.js'
 import {documentFor} from './protocols.js'
 import {desks,chapters,times,roles,kind,route,tally,finale} from './signal.js?v=5'
@@ -300,7 +300,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
    const root=$('#roomView'),walker={...d.me},operator={...d.them}
    const g=gate(j,code),pos=walker.pos
    const pin=pos>=0&&operator.mode>=0&&g.lane(operator.mode)===pos?{pos,value:g.pin(pos)}:null
-   const pose=poses[j]??={x:0,z:2.86,yaw:0,pitch:-.14,low:false}
+   const pose=poses[j]??={x:0,z:2.86,yaw:0,pitch:-.012,low:false}
    const position=v=>link.connected&&link.send(v?{type:'walk',j,x:v.x,z:v.z,dir:(-v.yaw*180/Math.PI)%360}:{type:'walk',j})
    const roomState=()=>{
     if(d.me.done||logs[r].length>j)return null
@@ -323,7 +323,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
     else if(a.startsWith('move')&&d.me.pos===g.lane(d.them.mode))act('explore')
    }
    const capture=shot=>shoot({j,walker,operator,art:g.art,code,modal,sound,send:sendPhoto,shot})
-   import('./explore.js').then(({enterRoom})=>{
+   import('./explore.js?v=9').then(({enterRoom})=>{
     if(root.isConnected)cleanup=enterRoom(root,{j,code,pin,pose,sound,capture,position,roomState,interact,incoming:()=>lastMsg})
    }).catch(err=>{
     console.error(err)
