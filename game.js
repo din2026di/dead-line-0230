@@ -1,5 +1,5 @@
-import {thumb} from './tracking.js?v=12'
-import {pairGame} from './pair.js?v=12'
+import {thumb} from './tracking.js?v=13'
+import {pairGame} from './pair.js?v=13'
 import {lead,reward,special, masks} from './leads.js?v=5'
 let pair
 function startPair(){
@@ -13,8 +13,8 @@ import * as night from './watch.js?v=3'
 const params=new URLSearchParams(location.search), watch=params.has('watch')&&!params.has('room')&&!location.hash.includes('room=')
 const {scenes,clues}=watch?night:original,total=watch?5:10
 if(watch)document.title='Ночная вахта · Мёртвая линия'
-import {icon as i} from './icons.js?v=12'
-import {Soundscape} from './audio.js?v=12'
+import {icon as i} from './icons.js?v=13'
+import {Soundscape} from './audio.js?v=13'
 import {createLink} from './online.js?v=3'
 import {mountTask} from './tasks.js?v=4'
 const $=s=>document.querySelector(s), main=$('main'),dlg=$('dialog'),sound=new Soundscape()
@@ -171,7 +171,7 @@ async function act(a){
  case 'settings':modal('Настройки','<p>В режиме выживания у тебя от 14 до 20 секунд на срочное решение. В сюжетном режиме таймер отключён и задания можно пропускать.</p>'+btn('mode',assist?'Включить режим выживания':'Включить сюжетный режим'));break
  case 'mode':assist=!assist;store('assist',assist);close();if(playing)render();notify(assist?'Сюжетный режим':'Режим выживания');break
  case 'watch':location.href='?watch=1';break
- case 'original':location.href='?v=12';break
+ case 'original':location.href='?v=13';break
  case 'help':if(watch){modal('Ночная вахта','<p>Ты — Маяк. Помоги эксперту добраться до крыши, найди детей и раскрой подлог. Сверяй показания с уликами, настраивай рацию и отвечай на сообщения выбором реплик.</p><p>Красная шкала означает, что промедление грозит гибелью. В настройках можно отключить таймер. У этой истории отдельное сохранение.</p>');break}modal('Как играть','<p>Ты судмедэксперт. Найди подлог в списке погибших и доберись до близкого человека на крыше вокзала к 03:00.</p><p>Осматривай снимки, проверяй показания и собирай улики. Капитан попросит выбрать три доказательства из папки и назвать точное время. Для спасения всех подтверди подлог, заранее посади хор на катер и вызови паром для взрослых. Часы идут по сюжету.</p><p>Красная шкала означает смертельную опасность. Выбери действие до конца отсчёта. Телефон и меню не останавливают таймер. Промахи в погонях отнимают здоровье.</p><p>В одиночку отвечай репликами из сюжета. Вдвоём вы расследуете отдельное дело. Каждый выбирает следы, меняет маршрут напарника и расшифровывает его сигнал. Для связи открой телефон. Для разговора оба игрока должны разрешить микрофон.</p>');break
  case 'archive':modal('Финалы · '+ends.length+' / '+total,(watch?'':'<h3>Дело 018 · Вдвоём</h3>'+(JSON.parse(localStorage['ml-pair-ends']||'[]').map(t=>'<p>'+t.replace(/[<>]/g,'')+'</p>').join('')||'<small>Совместных финалов пока нет.</small>')+'<h3>Дело 017 · Соло</h3>')+Object.entries(scenes).filter(([,s])=>s.ending).map(([k,s])=>'<p>'+s.ending.id+'　'+(ends.includes(k)?s.title+'<small>'+s.ending.summary+'</small>':'Не открыт')+'</p>').join(''));break
  case 'case':modal('Улики · '+g.found.length+' / '+Object.keys(clues).length,g.found.map(k=>'<details open><summary>'+clues[k].title+'</summary><p>'+clues[k].text+'</p></details>').join('')||'Папка пока пуста. Осмотри место происшествия.');break
@@ -179,7 +179,7 @@ async function act(a){
  case 'duo':duo();break
  case 'host':close();host();break
  case 'join':role='guest';if(!link.join($('#code').value.split('room=').pop().split('&')[0]))$('#status').textContent='Вставь код из 24 символов или ссылку приглашения';break
- case 'copy':{const url=location.origin+location.pathname+'?v=12#room='+link.code;try{await navigator.clipboard.writeText(url);notify('Ссылка скопирована')}catch{prompt('Приглашение',url)}break}
+ case 'copy':{const url=location.origin+location.pathname+'?v=13#room='+link.code;try{await navigator.clipboard.writeText(url);notify('Ссылка скопирована')}catch{prompt('Приглашение',url)}break}
  case 'phone':phone();break
  case 'call':{const enable=!['active','waiting'].includes(voice);link.voice(enable);if(enable&&dlg.open&&$('#voice'))close();break}
  case 'decline':link.voice(false);break

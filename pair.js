@@ -1,7 +1,8 @@
-import {mapView,liveBar,shoot,viewer,validPhoto,photoName} from './tracking.js?v=12'
+import {applyKit,health} from './aid.js?v=13'
+import {mapView,liveBar,shoot,viewer,validPhoto,photoName} from './tracking.js?v=13'
 import {blank,packet,navigation,operate,cameras,gate} from './city.js'
 import {documentFor} from './protocols.js'
-import {desks,chapters,times,roles,kind,route,tally,finale} from './signal.js?v=12'
+import {desks,chapters,times,roles,kind,route,tally,finale} from './signal.js?v=13'
 import {lead,masks,reward,special} from './leads.js?v=5'
 import {mountTask} from './tasks.js?v=4'
 
@@ -19,7 +20,7 @@ const finalQuiz=[
 ]
 const endOptions=['Вести хор на «Вегу»','Уйти с семьями на пароме','Продолжать передачу с крыши']
 const two=m=>[3,5,6].includes(m)
-const valid=(a,j)=>a&&[0,1].includes(a.system)&&Number.isInteger(a.cost)&&a.cost>=0&&a.cost<=24&&[0,1,...(j%2||j===6||two(a.m)?[2]:[])].includes(a.c)&&Number.isInteger(a.damage)&&a.damage>=0&&a.damage<=30&&(j===6?[0,1,2].includes(a.answer):j%2?[0,1,2,3].includes(a.answer):masks.includes(a.m)&&typeof a.ok==='boolean')
+const valid=(a,j)=>a&&(a.healed==null||Number.isInteger(a.healed)&&a.healed>=0&&a.healed<=164)&&[0,1].includes(a.system)&&Number.isInteger(a.cost)&&a.cost>=0&&a.cost<=24&&[0,1,...(j%2||j===6||two(a.m)?[2]:[])].includes(a.c)&&Number.isInteger(a.damage)&&a.damage>=0&&a.damage<=30&&(j===6?[0,1,2].includes(a.answer):j%2?[0,1,2,3].includes(a.answer):masks.includes(a.m)&&typeof a.ok==='boolean')
 export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify,chat,assist}){
  const other=1-r,code=link.code,key='duo5-'+code+'-'+r
  const load=()=>JSON.parse(localStorage.getItem(key)||'null')
@@ -31,6 +32,61 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
  const album=JSON.parse(sessionStorage.getItem(photosKey)||'[]').filter(validPhoto)
  const pending=new Map()
  const poses=[]
+ let vitals=null,request=null,previousHP=null
+ const liveHP=()=>health(tally(history(),code).hp[r],d)
+ function updateAid(){
+  const ready=vitals?.j===d.stage&&link.connected
+  for(const el of document.querySelectorAll('.medkit')){
+   el.querySelector('b').textContent='Выживший  '+(ready?vitals.hp:'—')+' / 100 ♥'
+   const button=el.querySelector('button')
+   button.disabled=!ready||vitals.hp>=100||vitals.locked||!!request
+   button.textContent=request?'Отправка…':'Отправить аптечку  +50'
+   el.querySelector('small').textContent=!ready?'Ждём связи':vitals.locked?'Переход между сценами':request?'Ждём подтверждения':vitals.hp===100?'Здоровье полное':vitals.gain?'Последнее лечение  +'+vitals.gain:'Лечение сразу после доставки'
+  }
+ }
+ const aidPanel='<div class="medkit"><div><b></b><small></small></div><button data-a="duo-heal" disabled>Отправить аптечку  +50</button></div>'
+ function medicalNotice(text){
+  sound.play('good')
+  notify(text)
+  const dlg=$('dialog[open]')
+  if(dlg){
+   dlg.querySelector('.kitNotice')?.remove()
+   const note=document.createElement('div')
+   note.className='kitNotice';note.textContent=text;dlg.append(note)
+   setTimeout(()=>note.remove(),3200)
+  }
+ }
+ function receiveAid(p,was){
+  if(p.stage!==was||d.stage!==was||was>6||finale(history(),code))return
+  if(r){
+   const v=p.vitals
+   if(!v||![v.hp,v.rev,v.kits,v.gain].every(Number.isSafeInteger)||v.hp<0||v.hp>100||v.kits<0||v.gain<0||v.gain>50)return
+   if(vitals?.j===was&&v.rev<vitals.rev)return
+   vitals={...v,j:was}
+   if(request&&(v.kits>=request.seq||v.locked||v.hp===100)){
+    if(v.kits>=request.seq)medicalNotice('Выживший получил +'+v.gain+' ♥ · теперь '+v.hp+' / 100')
+    request=null
+   }
+   updateAid()
+  }else if(p.kit&&logs[0].length===was){
+   const gain=applyKit(tally(history(),code).hp[0],d,p.kit)
+   if(gain){
+    d.medRev=(d.medRev||0)+1;save()
+    previousHP=liveHP()
+    const label=main.querySelector('header .brand')
+    if(label)label.textContent=roles[0]+' · '+previousHP+' ♥'
+    medicalNotice('Аптечка от Маяка  +'+gain+' ♥ · теперь '+previousHP+' / 100')
+    push()
+   }
+  }
+ }
+ function reportHealth(){
+  if(r||d.stage>6)return
+  const hp=liveHP()
+  if(hp!==previousHP){
+   previousHP=hp;d.medRev=(d.medRev||0)+1;save();push()
+  }
+ }
  let localPoint=null
  function floorMap(){
   const el=$('#floorMap')
@@ -47,6 +103,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   const sig=[j,w.pos,w.done,link.connected,album.at(-1)?.id].join('/')
   if($('#cityMap')&&lastMap!==sig){$('#cityMap').innerHTML=mapView(j,w,link.connected,album);lastMap=sig}
   floorMap()
+  updateAid()
   if($('#tracker')&&$('#tracker').dataset.state!==sig){$('#tracker').innerHTML=liveBar(j,w,link.connected,album);$('#tracker').dataset.state=sig}
  }
  function $(sel){return document.querySelector(sel)}
@@ -68,7 +125,8 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
    if(!album.some(p=>p.id===msg.p.id))remember(msg.p,false)
   }else if(!r&&msg.type==='receipt'&&pending.delete(msg.id))notify('Маяк получил снимок')
  }
- const push=()=>link.send({type:'pair5',logs,stage:d.stage,device:d.me,cover:d.cover?d.stage:-1})
+ const push=()=>link.send({type:'pair5',logs,kit:r&&request?.j===d.stage?request.seq:0,
+  vitals:r?null:{hp:liveHP(),rev:d.medRev||0,kits:d.kits||0,gain:d.lastGain||0,locked:logs[0].length>d.stage},stage:d.stage,device:d.me,cover:d.cover?d.stage:-1})
  const poll=setInterval(()=>{refresh()
   if(!link.connected)return
   push()
@@ -89,6 +147,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   if(p?.type==='shot'||p?.type==='receipt')return photoPacket(p)
   if(p?.type!=='pair5'||!Array.isArray(p.logs)||p.logs.length!==2||!p.logs.every(l=>Array.isArray(l)&&l.length<=7&&l.every(valid)))return
   const was=history().length
+  receiveAid(p,was)
   const peer=packet(p.device)
   const changed=peer&&p.stage===was&&was===d.stage&&peer.rev>(d.them?.rev||0)
   if(changed){
@@ -113,7 +172,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
  function finish(c){
   const j=history().length
   if(logs[r].length>j||j===7)return
-  const a={c,system:(r?d.me:d.them).mode,cost:r?0:d.me.cost,ok:!!d.ok,m:d.m||0,answer:d.answer??-1,damage:d.damage||0}
+  const a={c,healed:d.healed||0,system:(r?d.me:d.them).mode,cost:r?0:d.me.cost,ok:!!d.ok,m:d.m||0,answer:d.answer??-1,damage:d.damage||0}
   if(!valid(a,j))return
   logs[r].push(a);save();push();draw()
  }
@@ -138,7 +197,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   if(stopped)return
   clearInterval(tick)
   const h=history(),j=h.length,n=j>>1,end=finale(h,code),t=tally(h,code),waiting=logs[r].length>j
-  if(j!==d.stage){if(document.querySelector('#wall,#roomView'))close();lastMsg='';d={stage:j};save()}
+  if(j!==d.stage){if(document.querySelector('#wall,#roomView'))close();lastMsg='';request=null;vitals=null;previousHP=null;d={stage:j};save()}
   d.me??=blank();d.them??=blank()
   const gateOpen=r?d.me.open:d.me.done
   const onStreet=!end&&!gateOpen&&!waiting
@@ -230,11 +289,12 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   document.body.className='game coop'+(onStreet&&r?' dispatch':'')
   document.querySelector('#bg').style.backgroundImage='url(art/'+art+'.webp)'
   sound.scene(end?'ending':art,40)
-  const hp=Math.max(0,t.hp[r]-d.me.cost-(d.damage||0)-(d.lock&&two(d.m)?10:0))
+  const hp=health(t.hp[r],d)
   main.innerHTML='<header><div class="brand">'+roles[r]+' · '+hp+' ♥</div><nav>'+(r?btn('duo-map','Карта','Map','tool fieldTool'):!end?btn('duo-shoot','Снять фото','Camera','tool fieldTool'):'')+(r&&!end?btn('duo-wall','Камеры','ScanLine','tool'):'')+btn('call','Позвонить','Phone','tool voiceAction')+btn('duo-log','Дело','FolderOpen','tool')+btn('phone','Телефон','Smartphone','tool')+soundBtn()+tool('duo-menu','Menu','Меню')+'</nav></header><div class="pairScreen"><section>'+tag(end?'Итог · Дело 018':times[j]+'　'+chapters[j])+'<h1>'+title+'</h1>'+text+'<div class="stack">'+buttons+'</div></section><aside>'+aside+'</aside></div><footer><span id="other">'+roles[other]+' · '+(logs[other].length>j?'решение принято':'на линии')+'</span><span id="status">'+(link.connected?'Связь установлена':'Восстанавливаем связь…')+'</span></footer>'
-  if(r&& !end)main.querySelector('header').insertAdjacentHTML('afterend','<div id="tracker"></div>')
+  if(r&& !end)main.querySelector('header').insertAdjacentHTML('afterend','<div id="tracker"></div>'+aidPanel)
   refresh()
   if(!end){
+   reportHealth()
    const box=document.createElement('button');box.id='inbox';box.dataset.a='phone'
    document.querySelector('.pairScreen section .stack').before(box)
    box.textContent=lastMsg
@@ -269,8 +329,13 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
  }
  function act(a){
   const h=history(),j=h.length,n=j>>1,i=+a.at(-1)
+  if(r&&a==='heal'){
+   if(!link.connected||!vitals||vitals.j!==j||vitals.hp>=100||vitals.locked||request||finale(h,code))return
+   request={j,seq:vitals.kits+1}
+   push();updateAid();return
+  }
   if(r&&a==='map'){
-   modal('Карта города','<div id="cityMap"></div>','taskWindow')
+   modal('Карта города',aidPanel+'<div id="cityMap"></div>','taskWindow')
    lastMap='';refresh()
    $('#cityMap').onkeydown=e=>{if(e.target.classList.contains('sitePin')&&['Enter',' '].includes(e.key)){e.preventDefault();act(e.target.dataset.a.slice(4))}}
    return
@@ -338,7 +403,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
     else if(a.startsWith('move')&&d.me.pos===g.lane(d.them.mode))act('explore')
    }
    const capture=shot=>shoot({j,walker,operator,art:g.art,code,modal,sound,send:sendPhoto,shot})
-   import('./explore.js?v=12').then(({enterRoom})=>{
+   import('./explore.js?v=13').then(({enterRoom})=>{
     if(root.isConnected)cleanup=enterRoom(root,{j,code,pin,pose,sound,capture,position,roomState,interact,injure,incoming:()=>lastMsg})
    }).catch(err=>{
     console.error(err)
@@ -384,7 +449,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   else if(a.startsWith('pick'))return finish(d.until&&Date.now()>=d.until?2:i)
   else if(a==='task'){
    modal('','<div id="task"></div>','taskWindow')
-   cleanup=mountTask(document.querySelector('#task'),{id:tasks[n][r],task:{type:r?'signal':'rush',title:chapters[j],hint:objective[n]},assist,sound,onMiss:()=>{d.damage=Math.min(30,(d.damage||0)+4);save();return Math.max(0,tally(h,code).hp[r]-d.damage)},onWin:()=>{close();d.done=true;save();draw()}})
+   cleanup=mountTask(document.querySelector('#task'),{id:tasks[n][r],task:{type:r?'signal':'rush',title:chapters[j],hint:objective[n]},assist,sound,onMiss:()=>{d.damage=Math.min(30,(d.damage||0)+4);save();reportHealth();return liveHP()},onWin:()=>{close();d.done=true;save();draw()}})
    return
   }
   save();draw()

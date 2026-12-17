@@ -1,7 +1,7 @@
-import {pursuit} from './pursuit.js?v=12'
-import {infected} from './infected.js?v=12'
+import {pursuit} from './pursuit.js?v=13'
+import {infected} from './rescue.js?v=13'
 import * as T from './vendor/three.module.min.js'
-import {build} from './world.js?v=12'
+import {build} from './world.js?v=13'
 import {gate} from './city.js'
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
