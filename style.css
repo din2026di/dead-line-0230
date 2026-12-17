@@ -135,3 +135,9 @@ body .bodycam header button{font:18px Plex;padding:0;width:30px;height:30px;min-
 .bodycam output{display:block;padding:6px 9px;color:#afd3de;font:12px Plex}
 .bodycam[hidden],.bodycam [hidden]{display:none}
 @media(max-width:500px){.medkit>div:has(.feedBtn){flex-wrap:wrap;gap:4px}.medkit .feedBtn{font-size:12px}.medkit>div:has(.feedBtn) small{display:none}.bodycam{width:198px;max-width:96vw}}
+#partnerFact,.calcHint{padding:12px 15px;border-left:3px solid #78c9d9;background:#102633e8;color:#bcecff;margin:12px 0;font:15px/1.45 Plex}
+#partnerFact p,.calcHint p{font-size:15px;margin:6px 0;color:#e5e9ec}
+#partnerFact button{margin:6px 0 0;padding:10px 12px;min-height:40px}
+.calcHint{border-color:#e4b374;color:#ffda9d;background:#312419e8}
+.calcHint summary{cursor:pointer;font-weight:600}
+.calcHint strong{font:18px Plex}

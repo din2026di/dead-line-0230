@@ -3,7 +3,7 @@ import {streetMap} from './district.js?v=15'
 import {applyKit,health,remainingKits} from './aid.js?v=14'
 import {mapView,liveBar,shoot,viewer,validPhoto,photoName} from './tracking.js?v=13'
 import {blank,packet,navigation,operate,cameras,gate} from './city.js?v=14'
-import {documentFor} from './protocols.js'
+import {documentFor,guide} from './protocols.js?v=18'
 import {desks,chapters,times,roles,kind,route,tally,finale} from './signal.js?v=14'
 import {lead,masks,reward,special} from './leads.js?v=5'
 import {mountTask} from './tasks.js?v=4'
@@ -224,6 +224,21 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
     return '<p>'+roles[k]+' · '+names.filter((_,i)=>a.m&(1<<i)).join(' + ')+'<br>'+l[0]+' · '+(a.ok?'Расчёт верен':'Ошибка в хронологии')+'<br>'+(a.c===2?special(id,a.m)[0]:l[2+a.c])+'</p>'
    }).join('')).join('')
  }
+ function incomingFact(n){
+  const help=guide(n,r)
+  if(d.factReceived)return '<b>'+help.peer+' · выписка получена</b><p>'+documentFor(n,other,code).msg+'</p>'
+  return '<b>Нужна выписка · '+help.peer+'</b><p>У напарника в задании «'+documentFor(n,other,code).title+'» есть текстовая выписка. Попроси прислать её кнопкой «Переслать выписку» или узнай по рации, '+help.ask+'.</p>'+action('askFact','Запросить выписку')
+ }
+ function message(text){
+  lastMsg=roles[other]+' · '+text
+  const el=document.querySelector('#inbox')
+  if(el)el.textContent=lastMsg
+  const n=d.stage>>1
+  if(d.stage%2||n>2||text!==documentFor(n,other,code).msg)return
+  d.factReceived=true;save()
+  const box=main.querySelector('#partnerFact')
+  if(box)box.innerHTML=incomingFact(n)
+ }
  function draw(){
   if(stopped)return
   clearInterval(tick)
@@ -250,11 +265,12 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
    else{text+=note('Обсудите, куда уходить. Каждый подтверждает свой путь. Разные ответы разлучат вас.');buttons=endOptions.map((x,i)=>action('pick'+i,x)).join('')}
    aside=journal(h).split('<h3>')[0]
   }else if(j%2===0&&d.plan!=null){
-   const f=documentFor(n,r,code)
+   const f=documentFor(n,r,code),help=guide(n,r)
    art=desks[n][r][1];title=f.title
    text='<p>'+f.text+'</p>'+note(f.question)
-   aside=tag('Передай напарнику')+'<p>'+f.msg+'</p>'+action('fact','Переслать выписку')
-   buttons='<form id="protocol"><input aria-label="Расчёт" maxlength="5" autocomplete="off" inputmode="numeric" placeholder="'+(n===2&&r?'Секунды':'ЧЧ:ММ')+'" required><button class="action primary">Заверить</button></form><small>Попроси вторую часть у напарника. Один ответ. Ошибка стоит 12 здоровья. Для полного дела нужно 5 из 6 точных расчётов на двоих.</small>'
+   aside=tag('Твоя выписка для напарника')+'<p>'+f.msg+'</p>'+action('fact','Переслать выписку')
+   text+='<div id="partnerFact" aria-live="polite">'+incomingFact(n)+'</div><details class="calcHint"><summary>Подсказка · как посчитать?</summary><p>'+help.hint+'</p><strong>'+help.formula+'</strong></details>'
+   buttons='<form id="protocol"><input aria-label="Расчёт" maxlength="5" autocomplete="off" inputmode="numeric" placeholder="'+(n===2&&r?'Секунды':'ЧЧ:ММ')+'" required><button class="action primary">Заверить</button></form><small>'+help.format+' Одна попытка. Ошибка стоит 12 здоровья. Для полного дела нужно 5 из 6 точных расчётов на двоих.</small>'
   }else if(j%2===0){
    const [id,b,name,story,names]=desks[n][r];art=b;title=name
    if(!d.lock){
@@ -483,6 +499,12 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   }
   if(a==='log')return modal('Общее дело',journal(h))
   if(a==='menu')return modal('На связи','<div class="stack">'+btn('close','Продолжить')+(r?btn('copy','Скопировать приглашение'):'')+btn('menu','Выйти из комнаты')+'</div>')
+  if(a==='askFact'&&j<6&&j%2===0){
+   const text=guide(n,r).request
+   if(link.send({type:'chat',text})){chat(true,text);notify('Запрос отправлен · '+guide(n,r).peer)}
+   else notify('Связь прервана. Попробуй ещё раз.')
+   return
+  }
   if(a==='share'||a==='fact'||a.startsWith('key')){
    const msg=a.startsWith('key')?route(n,r,h[j-1],code).table[i].join(' → '):a==='fact'?documentFor(n,r,code).msg:route(n,r,h[j-1],code).signal
    if(link.send({type:'chat',text:msg})){chat(true,msg);notify('Наблюдение отправлено')}else notify('Связь прервана')
@@ -506,5 +528,5 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   save();draw()
  }
  draw();push()
- return {act,receive,stop,push,refresh,message(text){lastMsg=roles[other]+' · '+text;const el=document.querySelector('#inbox');if(el)el.textContent=lastMsg},cancel:()=>{cleanup?.();cleanup=null}}
+ return {act,receive,stop,push,refresh,message,cancel:()=>{cleanup?.();cleanup=null}}
 }
