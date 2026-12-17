@@ -1,10 +1,14 @@
-import {scenes,chapters,clues} from './story.js'
+import * as original from './story.js'
+import * as night from './watch.js'
+const params=new URLSearchParams(location.search), watch=params.has('watch')&&!params.has('room')
+const {scenes,clues}=watch?night:original,total=watch?5:9
+if(watch)document.title='Ночная вахта · Мёртвая линия'
 import {icon as i} from './icons.js'
 import {Soundscape} from './audio.js'
 import {createLink} from './online.js'
 import {mountTask} from './tasks.js'
 const $=s=>document.querySelector(s), main=$('main'),dlg=$('dialog'),sound=new Soundscape()
-const read=(k,d)=>JSON.parse(localStorage.getItem('ml-'+k)||'null')??d,store=(k,v)=>localStorage.setItem('ml-'+k,JSON.stringify(v))
+const read=(k,d)=>JSON.parse(localStorage.getItem((watch?'ml-watch-':'ml-')+k)||'null')??d,store=(k,v)=>localStorage.setItem((watch?'ml-watch-':'ml-')+k,JSON.stringify(v))
 let g,role='',status='',voice='off',timer,cleanup,nt,playing=false,assist=read('assist',false),audio=read('sound',true),messages=[],remote='',ends=read('ends',[]),deadline=0
 const link=createLink({onStatus(s,d){status=d;update();if(s==='connected'){if(role==='guest'&&!playing){close();begin(read('room'+link.code,null))}sync()}},onMessage(p){
  if(p?.type==='chat'&&typeof p.text==='string')chat(false,p.text.slice(0,350))
@@ -21,7 +25,8 @@ dlg.oncancel=e=>{e.preventDefault();act('close')}
 function menu(){
  clearInterval(timer);timer=null;playing=false;role='';link.close();close();messages=[];remote='';document.body.className='';$('#bg').style.backgroundImage='';sound.scene('menu',0)
  let saved=read('solo',null)
- main.innerHTML='<header><div class="brand">'+i('Fingerprint',42)+' Дело № 017</div><nav>'+soundBtn()+tool('settings','Settings','Настройки')+tool('full','Maximize','На весь экран')+'</nav></header><section class="menu"><img class="logo" src="art/title.webp" alt="Мёртвая линия"><div class="meta"><span>'+i('Clock3',18)+'30 минут</span><span>'+i('GitFork',18)+'9 концовок</span><span>'+i('Users',18)+'1–2 игрока</span></div><div class="stack">'+btn(saved?'resume':'start',saved?'Продолжить':'Начать игру','Play','action primary')+btn('duo','Играть вдвоём','Users')+(saved?btn('start','Начать заново','','plain'):'')+'</div></section><footer><nav>'+btn('help','Как играть','CircleHelp','plain')+btn('archive','Архив дела','FolderOpen','plain')+'</nav><div class="quote"><div class="row"><span class="tag row">'+i('Radio')+' Маяк</span><small>02:30</small></div>Я на крыше речного вокзала.<br>Пожалуйста, дойди до меня.</div></footer>'
+ if(watch){document.body.className='game';$('#bg').style.backgroundImage='url(art/roof.webp)'}
+ main.innerHTML='<header><div class="brand">'+i('Fingerprint',42)+' '+(watch?'Ночная вахта':'Дело № 017')+'</div><nav>'+soundBtn()+tool('settings','Settings','Настройки')+tool('full','Maximize','На весь экран')+'</nav></header><section class="menu"><img class="logo" src="art/title.webp" alt="Мёртвая линия"><div class="meta"><span>'+i('Clock3',18)+''+(watch?'10–15':'30')+' минут</span><span>'+i('GitFork',18)+''+total+' концовок</span><span>'+i('Users',18)+''+(watch?'1 игрок':'1–2 игрока')+'</span></div><div class="stack">'+btn(saved?'resume':'start',saved?'Продолжить':'Начать игру','Play','action primary')+(watch?btn('original','Основная игра','Fingerprint'):btn('duo','Играть вдвоём','Users')+btn('watch','Ночная вахта · соло','Radio'))+(saved?btn('start','Начать заново','','plain'):'')+'</div></section><footer><nav>'+btn('help','Как играть','CircleHelp','plain')+btn('archive','Архив дела','FolderOpen','plain')+'</nav><div class="quote"><div class="row"><span class="tag row">'+i('Radio')+' '+(watch?'Эксперт':'Маяк')+'</span><small>02:30</small></div>'+(watch?'Если услышишь мой голос,<br>задай мне вопрос.':'Я на крыше речного вокзала.<br>Пожалуйста, дойди до меня.')+'</div></footer>'
  window.scrollTo(0,0)
 }
 function save(){if(playing)store(role?'room'+link.code:'solo',g)}
@@ -31,14 +36,14 @@ function enter(){g.done=false;g.boost=false;let s=scenes[g.id];if(s.sms)chat(fal
 const time=s=>s.minute>=30?'03:00':'02:'+String(30+s.minute)
 const has=f=>g.flags.includes(f)
 const allowed=c=>(c.need||[]).every(has)&&!(c.exclude||[]).some(has)
-const threats={locker:'Стекло разлетается. Врач успевает схватить тебя за горло.',boarding:'Двери захлопываются. На платформе тебя окружают мёртвые.',escape:'Между вагонами тебя прижимают к стене.',crossing:'Мокрые руки утаскивают тебя под сходню.',beacon:'Настил ломается под ногами. Связь обрывается.',lift:'Створки расходятся, и на тебя падает целая толпа.'}
+const threats={breach:'Мертвец успевает протиснуться в проём.',choir:'Створки заклинило. В проходе тебя настигает заражённый.',roofcall:'Дверь срывается с петель. Последнее, что ты слышишь, — собственный крик.',locker:'Стекло разлетается. Врач успевает схватить тебя за горло.',boarding:'Двери захлопываются. На платформе тебя окружают мёртвые.',escape:'Между вагонами тебя прижимают к стене.',crossing:'Мокрые руки утаскивают тебя под сходню.',beacon:'Настил ломается под ногами. Связь обрывается.',lift:'Створки расходятся, и на тебя падает целая толпа.'}
 function render(){
  clearInterval(timer);timer=null;sync();let s=scenes[g.id],e=s.ending,pending=s.task&&!g.done,urgent=!assist&&threats[g.id]&&!pending&&!g.dead
  document.body.className='game';$('#bg').style.backgroundImage='url(art/'+s.art+'.webp)';sound.scene(urgent?'chase':e?'ending':s.art,g.danger)
- let options=e?'<p>'+e.summary+'</p>'+btn('archive','Финалы • '+ends.length+' / 9','FolderOpen')+btn('menu','В главное меню'):pending?btn('task',s.task.title,s.task.type==='search'?'ScanLine':s.task.type==='rush'?'Activity':'Radio','action primary'):s.choices.map((c,j)=>allowed(c)?'<button data-a="pick'+j+'" class="choice"><b>0'+(j+1)+'</b><span>'+c.label+(c.hint?'<small>'+c.hint+'</small>':'')+'</span></button>':'').join('')
+ let options=e?'<p>'+e.summary+'</p>'+btn('archive','Финалы • '+ends.length+' / '+total,'FolderOpen')+btn('menu','В главное меню'):pending?btn('task',s.task.title,s.task.type==='search'?'ScanLine':s.task.type==='rush'?'Activity':'Radio','action primary'):s.choices.map((c,j)=>allowed(c)?'<button data-a="pick'+j+'" class="choice"><b>0'+(j+1)+'</b><span>'+c.label+(c.hint?'<small>'+c.hint+'</small>':'')+'</span></button>':'').join('')
  if(g.dead)options=btn('retry','Повторить с последнего решения','Play','action primary')
- const info=g.dead?'<p>'+(threats[g.id]||'Ты теряешь сознание. Наступает тишина.')+'</p>':(g.result?'<div class="note">'+g.result+'</div>':'')+'<p>'+s.text+'</p>'+(s.sms?'<button class="sms" data-a="phone"><strong>Маяк · '+time(s)+'</strong><br>'+s.sms+'</button>':'')+(s.task?.details&&g.done?'<details><summary>Протокол осмотра</summary>'+s.task.details.map(t=>'<p>'+t+'</p>').join('')+'</details>':'')
- main.innerHTML='<header><div class="row hp">'+i('HeartPulse')+g.hp+'　'+time(s)+'</div><nav>'+btn('case','Улики · '+g.found.length,'FolderOpen','tool')+btn('phone','Телефон','Smartphone','tool')+soundBtn()+tool('pause','Menu','Пауза')+'</nav></header><section class="story"><div class="tag">'+(e?'Финал 0'+e.id+' / 09':'Глава 0'+s.chapter+' · '+s.location)+'</div><h1>'+(g.dead?'Сигнал потерян':s.title)+'</h1>'+info+'<div class="stack '+(urgent?'urgent':'')+'">'+(urgent?'<div><div class="row tag">Решай сейчас <strong></strong></div><div class="bar"></div></div>':'')+options+'</div></section><footer>'+(s.objective||'Дело № 017')+'</footer>'
+ const info=g.dead?'<p>'+(threats[g.id]||'Ты теряешь сознание. Наступает тишина.')+'</p>':(g.result?'<div class="note">'+g.result+'</div>':'')+'<p>'+s.text+'</p>'+(s.sms?'<button class="sms" data-a="phone"><strong>'+(watch?'Эксперт':'Маяк')+' · '+time(s)+'</strong><br>'+s.sms+'</button>':'')+(s.task?.details&&g.done?'<details><summary>Протокол осмотра</summary>'+s.task.details.map(t=>'<p>'+t+'</p>').join('')+'</details>':'')
+ main.innerHTML='<header><div class="row hp">'+i('HeartPulse')+g.hp+'　'+time(s)+'</div><nav>'+btn('case','Улики · '+g.found.length,'FolderOpen','tool')+btn('phone','Телефон','Smartphone','tool')+soundBtn()+tool('pause','Menu','Пауза')+'</nav></header><section class="story"><div class="tag">'+(e?'Финал 0'+e.id+' / 0'+total:'Глава 0'+s.chapter+' · '+s.location)+'</div><h1>'+(g.dead?'Сигнал потерян':s.title)+'</h1>'+info+'<div class="stack '+(urgent?'urgent':'')+'">'+(urgent?'<div><div class="row tag">Решай сейчас <strong></strong></div><div class="bar"></div></div>':'')+options+'</div></section><footer>'+(s.objective||'Дело № 017')+'</footer>'
  window.scrollTo(0,0)
  if(urgent){
  let seconds=20-Math.floor(g.danger/15),last=0;deadline=Date.now()+seconds*1000
@@ -68,7 +73,7 @@ function update(){
  let box=$('.log');if(!box)return;box.innerHTML='';for(let m of messages){let b=document.createElement('div');b.className='bubble'+(m.mine?' mine':'');b.textContent=m.text;box.append(b)}box.scrollTop=box.scrollHeight
 }
 function phone(){
- modal(role==='host'?'Выживший':'Маяк',(role?'<small id="status"></small><button class="row" data-a="call">'+i('Phone',17)+'<span id="voice"></span></button>':'<small>Одиночная игра · сюжетные сообщения</small>')+'<div class="log"></div>'+(role?'<form><input required maxlength="350" autocomplete="off" placeholder="Сообщение…">'+tool('send','Send','Отправить')+'</form>':'<small>Ответы отправляются при выборе реплик в истории.</small>'))
+ modal(role==='host'?'Выживший':watch?'Эксперт':'Маяк',(role?'<small id="status"></small><button class="row" data-a="call">'+i('Phone',17)+'<span id="voice"></span></button>':'<small>Одиночная игра · сюжетные сообщения</small>')+'<div class="log"></div>'+(role?'<form><input required maxlength="350" autocomplete="off" placeholder="Сообщение…">'+tool('send','Send','Отправить')+'</form>':'<small>Ответы отправляются при выборе реплик в истории.</small>'))
  update()
 }
 function duo(code=''){
@@ -94,9 +99,11 @@ async function act(a){
  case 'pause':modal(timer?'Отсчёт идёт':'Игра сохранена','<div class="stack">'+btn('close','Продолжить')+btn('settings','Настройки')+btn('menu','В главное меню')+'</div>');break
  case 'settings':modal('Настройки','<p>В режиме выживания у тебя от 14 до 20 секунд на срочное решение. В сюжетном режиме таймер отключён и задания можно пропускать.</p>'+btn('mode',assist?'Включить режим выживания':'Включить сюжетный режим'));break
  case 'mode':assist=!assist;store('assist',assist);close();if(playing)render();notify(assist?'Сюжетный режим':'Режим выживания');break
- case 'help':modal('Как играть','<p>Ты судмедэксперт. Найди подлог в списке погибших и доберись до близкого человека на крыше вокзала к 03:00.</p><p>Осматривай снимки, проверяй показания и собирай улики. Выборы меняют маршрут и финал. Часы идут по сюжету.</p><p>Красная шкала означает смертельную опасность. Выбери действие до конца отсчёта. Телефон и меню не останавливают таймер. Промахи в погонях отнимают здоровье.</p><p>В одиночку отвечай репликами из сюжета. Вдвоём можно переписываться и звонить через телефон. Для разговора оба игрока должны разрешить микрофон.</p>');break
- case 'archive':modal('Финалы · '+ends.length+' / 9',Object.entries(scenes).filter(([,s])=>s.ending).map(([k,s])=>'<p>0'+s.ending.id+'　'+(ends.includes(k)?s.title+'<small>'+s.ending.summary+'</small>':'Не открыт')+'</p>').join(''));break
- case 'case':modal('Улики · '+g.found.length+' / 12',g.found.map(k=>'<details open><summary>'+clues[k].title+'</summary><p>'+clues[k].text+'</p></details>').join('')||'Папка пока пуста. Осмотри место происшествия.');break
+ case 'watch':location.href='?watch=1';break
+ case 'original':location.href='?v=2';break
+ case 'help':if(watch){modal('Ночная вахта','<p>Ты — Маяк. Помоги эксперту добраться до крыши, найди детей и раскрой подлог. Сверяй показания с уликами, настраивай рацию и отвечай на сообщения выбором реплик.</p><p>Красная шкала означает, что промедление грозит гибелью. В настройках можно отключить таймер. У этой истории отдельное сохранение.</p>');break}modal('Как играть','<p>Ты судмедэксперт. Найди подлог в списке погибших и доберись до близкого человека на крыше вокзала к 03:00.</p><p>Осматривай снимки, проверяй показания и собирай улики. Выборы меняют маршрут и финал. Часы идут по сюжету.</p><p>Красная шкала означает смертельную опасность. Выбери действие до конца отсчёта. Телефон и меню не останавливают таймер. Промахи в погонях отнимают здоровье.</p><p>В одиночку отвечай репликами из сюжета. Вдвоём можно переписываться и звонить через телефон. Для разговора оба игрока должны разрешить микрофон.</p>');break
+ case 'archive':modal('Финалы · '+ends.length+' / '+total,Object.entries(scenes).filter(([,s])=>s.ending).map(([k,s])=>'<p>0'+s.ending.id+'　'+(ends.includes(k)?s.title+'<small>'+s.ending.summary+'</small>':'Не открыт')+'</p>').join(''));break
+ case 'case':modal('Улики · '+g.found.length+' / '+Object.keys(clues).length,g.found.map(k=>'<details open><summary>'+clues[k].title+'</summary><p>'+clues[k].text+'</p></details>').join('')||'Папка пока пуста. Осмотри место происшествия.');break
  case 'task':modal('','<div id="task"></div>','taskWindow');cleanup=mountTask($('#task'),{id:g.id,task:scenes[g.id].task,sound,assist,boost:g.boost,onMiss:()=>{g.hp=Math.max(1,g.hp-4);save();return g.hp},onWin:()=>{close();g.done=true;save();render()}});break
  case 'duo':duo();break
  case 'host':close();boosted='';host();break
