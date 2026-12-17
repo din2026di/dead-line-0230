@@ -53,6 +53,9 @@ export function tally(history,code){
  let checks=0,proof=0,witness=0,paths=0,errors=0,rescues=0,lights=0,loss=[0,0],links=[0,0,0]
  for(let j=0;j<history.length;j++){
  const system=history[j][1].system
+ const operator=history[j][1]
+ const extra=j<6&&j%2===0&&[3,5,6].includes(operator.m)?10:0
+ loss[1]=Math.max(0,loss[1]+(operator.damage||0)+extra-(operator.healed||0))
  const walker=history[j][0],healed=walker.healed||0
  loss[0]+=walker.cost||0
  if(healed){
@@ -63,14 +66,14 @@ export function tally(history,code){
  if(j===6){if(!healed)loss[0]+=walker.damage||0;if(system===1&&loss[0]<100)loss[0]=Math.max(0,loss[0]-4);break}
  const n=j>>1
  history[j].forEach((a,r)=>{
- if(r||!healed)loss[r]+=a.damage||0
+ if(!r&&!healed)loss[r]+=a.damage||0
  if(j%2===0){
  if(a.ok)checks++;else loss[r]+=12
  const id=desks[n][r][0]
  for(const k of (a.c===2?special(id,a.m)[1]:reward(id,a.m,a.c))){
  if(k==='p')proof++;if(k==='w')witness++;if(k==='r')paths++
  }
- if((r||!healed)&&[3,5,6].includes(a.m))loss[r]+=10
+ if(!r&&!healed&&[3,5,6].includes(a.m))loss[r]+=10
  }else{
  const correct=route(n,r,history[j-1],code).correct===a.answer
  if(!correct){loss[r]+=25;errors++}else links[n]++

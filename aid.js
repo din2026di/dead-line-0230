@@ -13,3 +13,8 @@ export function applyKit(base,state,request){
  state.lastGain=amount
  return amount
 }
+
+export function remainingKits(history,own,peer){
+ const spent=history.flat().reduce((sum,a)=>sum+(a.kits||0),0)
+ return Math.max(0,5-spent-(own||0)-(peer||0))
+}

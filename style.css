@@ -90,3 +90,10 @@ dialog.taskWindow>.photoFrame.enlarged{max-height:none;width:100%;cursor:zoom-ou
 .medkit button:disabled{opacity:.52;cursor:default}
 .kitNotice{position:fixed;bottom:22%;left:50%;transform:translateX(-50%);z-index:9;width:max-content;max-width:90vw;background:#07271ff2;border:1px solid #6bddac;color:#bcffde;padding:12px 18px;font-size:14px;pointer-events:none}
 @media(max-width:580px){.medkit button{flex:1;font-size:12px}.medkit b{font-size:12px}.medkit small{max-width:139px}}
+.brand .kitCount{display:block;color:#a8eacb;font:11px Plex;letter-spacing:normal}
+.medkit button{flex:1}
+.medkit button b{font-size:12px;margin-bottom:3px}
+@media(max-width:620px){
+ .medkit>div{display:flex;align-items:center;justify-content:space-between;width:100%}
+ .medkit button{padding:7px 3px;align-self:stretch}
+}
