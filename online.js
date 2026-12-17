@@ -1,11 +1,12 @@
+import {connectRelay} from './relay.js'
 // The code is the invitation. The game state lives on the two devices.
 // PeerJS only handles finding the other player and establishing a data channel.
 // On one device, tabs of the same origin can pair even without Internet access.
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-const randomId = (size = 8) =>
+const randomId = (size = 24) =>
   Array.from(crypto.getRandomValues(new Uint8Array(size)), n => alphabet[n % 32]).join('')
 const clean = code => String(code || '').toUpperCase().replace(/[\s-]/g, '')
-const valid = code => code.length === 8 && [...code].every(c => alphabet.includes(c))
+const valid = code => [8,24].includes(code.length) && [...code].every(c => alphabet.includes(c))
 const label = 'ml-river-1'
 const maxSize = 128 * 1024
 
@@ -73,6 +74,7 @@ class Room {
       this.local = new BroadcastChannel(label + '-' + this.code)
       this.local.onmessage = e => this.receive(this.local, e.data)
     } catch { this.local = null }
+    if(this.code.length===24)connectRelay(this).catch(()=>this.status('error','Не удалось открыть защищённый канал. Открой игру в обычном браузере по HTTPS.'))
     this.loop = setInterval(this.wake, 2500)
     this.retryAt = Date.now() + 300
     this.check()
@@ -91,6 +93,7 @@ class Room {
     this.other = this.channel = null
     this.call.end()
     this.resetNetwork()
+    const relay=this.relay; this.relay=null;setTimeout(()=>relay?.close(),250)
     this.local?.close()
     this.local = null
   }
@@ -100,7 +103,7 @@ class Room {
     const now = Date.now()
     if (this.other) {
       // Background tabs can have their timers throttled to one tick a minute.
-      if (now - this.seen > 90000) return this.lost()
+      if (now - this.seen > 24000) return this.lost()
       if (now - this.pinged > 6500) {
         this.pinged = now
         if (!this.send('ping')) this.lost()
@@ -108,6 +111,10 @@ class Room {
       return
     }
     if (!this.host && this.local) this.write(this.local, '', 'hello')
+    if(this.code.length===24){
+      if(!this.host && this.relay?.open)this.write(this.relay,'','hello')
+      return
+    }
     if (this.deadline && now > this.deadline) return this.fail('timeout')
     if (now < this.retryAt || this.loading) return
     if (!this.peer) this.connect()
@@ -356,7 +363,7 @@ class Voice {
     clearTimeout(this.timer)
     this.notify('waiting', 'Устанавливаем голосовую связь…')
     try {
-      const pc = this.pc = new RTCPeerConnection(this.room.peer?.options.config || {})
+      const pc = this.pc = new RTCPeerConnection(this.room.peer?.options.config || {iceServers:[{urls:'stun:stun.l.google.com:19302'}]})
       this.timer = setTimeout(() => this.failed(pc), 30000)
       this.audio = new Audio()
       this.audio.playsInline = true
