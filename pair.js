@@ -1,4 +1,4 @@
-import {mapView,liveBar,shoot,viewer,validPhoto,photoName} from './tracking.js?v=9'
+import {mapView,liveBar,shoot,viewer,validPhoto,photoName} from './tracking.js?v=10'
 import {blank,packet,navigation,operate,cameras,gate} from './city.js'
 import {documentFor} from './protocols.js'
 import {desks,chapters,times,roles,kind,route,tally,finale} from './signal.js?v=5'
@@ -323,7 +323,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
     else if(a.startsWith('move')&&d.me.pos===g.lane(d.them.mode))act('explore')
    }
    const capture=shot=>shoot({j,walker,operator,art:g.art,code,modal,sound,send:sendPhoto,shot})
-   import('./explore.js?v=9').then(({enterRoom})=>{
+   import('./explore.js?v=10').then(({enterRoom})=>{
     if(root.isConnected)cleanup=enterRoom(root,{j,code,pin,pose,sound,capture,position,roomState,interact,incoming:()=>lastMsg})
    }).catch(err=>{
     console.error(err)

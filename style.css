@@ -74,3 +74,9 @@ dialog.taskWindow>.photoFrame.enlarged{max-height:none;width:100%;cursor:zoom-ou
 .roomTop small:before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#ff3931;box-shadow:0 0 9px #ff1609;margin-right:6px;vertical-align:1px}
 #roomView #roomHint{padding:7px 10px;max-width:90vw}
 @media(min-height:491px) and (min-width:720px){#roomHint{bottom:134px}.roomZoom{display:flex}}
+#roomView #lamp[aria-pressed=true]{color:#fff3cb;background:#403518cc;border-color:#ffe5a9;box-shadow:0 0 14px #ffe08525}
+@media(min-height:491px) and (max-width:719px){
+ .roomZoom{gap:4px;bottom:calc(26px + env(safe-area-inset-bottom))}
+ #roomView .roomZoom button{padding:7px;min-height:36px}
+}
+@media(max-width:350px){.roomPad{left:3vw;width:96px;height:96px}#roomView #take{right:5vw}}

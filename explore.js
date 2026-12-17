@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js'
-import {build} from './world.js?v=9'
+import {build} from './world.js?v=10'
 import {gate} from './city.js'
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
@@ -19,14 +19,23 @@ function snapshot(canvas){
 export function enterRoom(root,{j,code,pose,pin,sound,capture,position,roomState,interact,incoming}){
  const $=s=>root.querySelector(s)
  if(!renderer||renderer.getContext().isContextLost())renderer=new T.WebGLRenderer({antialias:true,powerPreference:'low-power'})
- const {camera,scene,update,clear,dispose}=build(renderer,j,code,pin)
- root.innerHTML='<div class="lens"></div><div class="roomTop"><div><small>КАМЕРА　/　0'+(j+1)+'</small><b></b></div><button id="tilt">Поворот телефона</button></div><div id="roomMsg"></div><button id="roomDoor" hidden></button><div class="cross"></div><div id="roomHint">Осмотр — пальцем. Идти — джойстиком слева.</div><div class="roomPad"><i></i></div><div class="roomZoom"><button id="low">Присесть</button><button id="focal">1×</button></div><button id="take" aria-label="Снять кадр"></button>'
+ const {camera,scene,update,reflect,clear,dispose}=build(renderer,j,code,pin)
+ root.innerHTML='<div class="lens"></div><div class="roomTop"><div><small>КАМЕРА　/　0'+(j+1)+'</small><b></b></div><button id="tilt">Поворот телефона</button></div><div id="roomMsg"></div><button id="roomDoor" hidden></button><div class="cross"></div><div id="roomHint">Осмотр — пальцем. Идти — джойстиком слева.</div><div class="roomPad"><i></i></div><div class="roomZoom"><button id="low">Присесть</button><button id="lamp" aria-pressed="false">Фонарь</button><button id="focal">1×</button></div><button id="take" aria-label="Снять кадр"></button>'
  $('.roomTop b').textContent=gate(j,code).location
  const canvas=renderer.domElement,tilt=$('#tilt'),hint=$('#roomHint'),pad=$('.roomPad'),stick=$('.roomPad i')
  $('.lens').append(canvas)
  const controller=new AbortController(),on=(el,name,fn)=>el.addEventListener(name,fn,{signal:controller.signal})
  let width,height,raf,msgTimer,sensorTimer,dead=false,zoom=1,aim,walk,mx=0,mz=0,gyro=false,base=null
  const keys=new Set()
+ const lamp=$('#lamp'),beam=new T.SpotLight(0xfff0d7,0,8,.405,.82,1.05)
+ const axis=new T.Vector3(),hand=new T.Vector3()
+ scene.add(beam,beam.target)
+ function light(){
+  beam.intensity=pose.light?2.45:0
+  lamp.setAttribute('aria-pressed',String(!!pose.light))
+ }
+ light()
+ on(lamp,'click',()=>{pose.light=!pose.light;light();sound.play('tap')})
  function message(s,duration=4200){
   clearTimeout(msgTimer);hint.textContent=s;msgTimer=setTimeout(()=>hint.textContent='',duration)
  }
@@ -89,7 +98,7 @@ export function enterRoom(root,{j,code,pose,pin,sound,capture,position,roomState
  on($('#low'),'click',e=>{pose.low=!pose.low;e.target.textContent=pose.low?'Встать':'Присесть'})
  $('#low').textContent=pose.low?'Встать':'Присесть'
  on($('#focal'),'click',e=>{zoom=zoom%3+1;e.target.textContent=zoom+'×'})
- function render(){
+ function render(force=false){
   if(width!==root.clientWidth||height!==root.clientHeight){
    width=root.clientWidth;height=root.clientHeight
    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2,1440/Math.max(width,height)))
@@ -99,10 +108,15 @@ export function enterRoom(root,{j,code,pose,pin,sound,capture,position,roomState
   camera.zoom=zoom;camera.updateProjectionMatrix()
   camera.position.set(pose.x,pose.low?1.12:1.62,pose.z)
   camera.rotation.set(pose.pitch,pose.yaw,0,'YXZ')
+  camera.getWorldDirection(axis)
+  hand.set(.14,-.095,-.04).applyQuaternion(camera.quaternion)
+  beam.position.copy(camera.position).add(hand)
+  beam.target.position.copy(camera.position).addScaledVector(axis,1.45)
+  reflect(performance.now(),force)
   renderer.render(scene,camera)
  }
  on($('#take'),'click',()=>{
-  render()
+  render(true)
   const shot=snapshot(canvas)
   if(!shot)return message('Кадр не сохранился. Попробуй ещё раз.')
   sound.play('shutter');capture(shot)
