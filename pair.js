@@ -36,6 +36,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
  let vitals=null,request=d.request||null,previousHP=null
  const liveHP=()=>health(tally(history(),code).hp[r],d)
  const stock=()=>remainingKits(history(),d.kits,d.peerKits)
+ const selfStock=()=>remainingKits(history(),d.kits,Math.max(d.peerKits||0,request?.seq||0))
  function updateAid(){
   const ready=vitals?.j===d.stage&&link.connected
   const left=stock()
@@ -44,7 +45,9 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
    const blocked=!left||!!request||!ready||!!finale(history(),code)
    el.querySelector('small').textContent=!left?'Аптечки закончились':request?'Ждём подтверждения':!ready?'Ждём связи': 'Общий запас на двоих'
    const self=el.querySelector('[data-a="duo-self"]'),send=el.querySelector('[data-a="duo-heal"]')
-   self.disabled=blocked||logs[1].length>d.stage||liveHP()>=100
+   const reason=finale(history(),code)?'Игра завершена':liveHP()>=100?'Здоровье полное':!left?'Аптечек нет':!selfStock()?'Последняя в пути':''
+   self.disabled=!!reason
+   self.lastChild.textContent=reason||'Лечить себя +50'
    send.disabled=blocked||vitals.locked||vitals.hp>=100
    self.firstElementChild.textContent='Маяк · '+liveHP()+' / 100 ♥'
    send.firstElementChild.textContent='Выживший · '+(ready?vitals.hp:'—')+' / 100 ♥'
@@ -91,7 +94,12 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   }
  }
  function reportHealth(){
-  if(r||d.stage>6)return
+  if(d.stage>6)return
+  if(r){
+   main.querySelector('header .brand').textContent=roles[1]+' · '+liveHP()+' ♥'
+   updateAid()
+   return
+  }
   const hp=liveHP()
   if(hp!==previousHP){
    previousHP=hp;d.medRev=(d.medRev||0)+1;save();push()
@@ -174,7 +182,16 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
    if(d.until)d.until+=8000
    save();notify('Напарник отвлёк заражённых · +8 секунд');sound.play('radio')
   }
-  for(let n of [other,r])if(p.logs[n].length>logs[n].length)logs[n]=p.logs[n]
+  // The operator owns self-treatment. A delayed packet must never undo a later kit.
+  let revised=false
+  if(!r)for(const [j,entry] of p.logs[1].entries()){
+   const saved=logs[1][j]
+   if(saved&&entry.kits>(saved.kits||0)&&entry.healed>(saved.healed||0)){
+    Object.assign(saved,{kits:entry.kits,healed:entry.healed});revised=true
+   }
+  }
+  for(const n of [other,r])if(p.logs[n].length>logs[n].length)logs[n].push(...p.logs[n].slice(logs[n].length))
+  if(revised){save();updateAid();if(finale(history(),code))draw()}
   if(!seen){seen=true;push()}
   if(history().length!==was){save();draw();sound.play('sms');push()}
   else if(logs[other].length>was){save();const el=document.querySelector('#other');if(el)el.textContent=roles[other]+' · решение принято'}
@@ -342,11 +359,14 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
  function act(a){
   const h=history(),j=h.length,n=j>>1,i=+a.at(-1)
   if(r&&a==='self'){
-   if(!stock()||request||!link.connected||vitals?.j!==j||logs[1].length>j||finale(h,code))return
+   if(!selfStock()||finale(h,code))return
    const gain=applyKit(tally(h,code).hp[1],d,(d.kits||0)+1)
    if(!gain)return
-   save();push();updateAid()
+   // An operator may already have submitted the decision while the runner is playing.
+   if(logs[1][j])Object.assign(logs[1][j],{healed:d.healed,kits:d.kits})
+   save();updateAid()
    main.querySelector('header .brand').textContent=roles[1]+' · '+liveHP()+' ♥'
+   if(link.connected)push()
    medicalNotice('Лечение +'+gain+' ♥ · теперь '+liveHP()+' / 100')
    return
   }
@@ -474,7 +494,8 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   else if(a.startsWith('pick')&&j%2===0&&j<6)d.plan=i
   else if(a.startsWith('pick'))return finish(d.until&&Date.now()>=d.until?2:i)
   else if(a==='task'){
-   modal('','<div id="task"></div>','taskWindow')
+   modal('',(r?aidPanel:'')+'<div id="task"></div>','taskWindow')
+   if(r)updateAid()
    cleanup=mountTask(document.querySelector('#task'),{id:tasks[n][r],task:{type:r?'signal':'rush',title:chapters[j],hint:objective[n]},assist,sound,onMiss:()=>{d.damage=Math.min(30,(d.damage||0)+4);save();reportHealth();return liveHP()},onWin:()=>{close();d.done=true;save();draw()}})
    return
   }
