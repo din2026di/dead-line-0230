@@ -107,7 +107,11 @@ export function operate(a,j,r,d,code,send,notify){
   if(/^move[0-2]$/.test(a)&&me.pos!==dest){
    me.pos=idx;if(idx!==dest)me.cost=Math.min(24,me.cost+8)
   }else if(me.pos===dest&&a==='pin')return send('Стою у двери «'+g.ways[dest]+'». На панели '+g.pin(dest)+'. Открой!')
-  else if(me.pos===dest&&peer.open&&a==='pass')me.done=true
+  else if(peer.open&&a==='pass'){
+   // Unlock already verified the lane and PIN. A restored local position may be stale.
+   me.pos=dest
+   me.done=true
+  }
   else return
  }
  me.rev++;return true

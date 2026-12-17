@@ -1,6 +1,6 @@
 import {applyKit,health,remainingKits} from './aid.js?v=14'
 import {mapView,liveBar,shoot,viewer,validPhoto,photoName} from './tracking.js?v=13'
-import {blank,packet,navigation,operate,cameras,gate} from './city.js'
+import {blank,packet,navigation,operate,cameras,gate} from './city.js?v=14'
 import {documentFor} from './protocols.js'
 import {desks,chapters,times,roles,kind,route,tally,finale} from './signal.js?v=14'
 import {lead,masks,reward,special} from './leads.js?v=5'
@@ -443,7 +443,9 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
    const send=text=>{if(link.send({type:'chat',text})){chat(true,text);sound.play('send');notify('Отправлено')}else notify('Связь прервана')}
    const cost=d.me.cost
    if(operate(a.slice(5),j,r,d,code,send,notify)){
-    save();push();sound.play(d.me.cost>cost?(j===5?'mimic':'lunge'):d.me.open?'bolt':'radio');draw()
+    save();draw();push()
+    if(a==='city-pass')main.querySelector('h1')?.scrollIntoView({block:'start'})
+    sound.play(d.me.cost>cost?(j===5?'mimic':'lunge'):d.me.open?'bolt':'radio')
    }
    return
   }
