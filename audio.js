@@ -330,13 +330,75 @@ export class Soundscape {
     }
   }
 
+  // A voiced pulse, breath and three vowel resonances. No microphone or sample downloads.
+  _cry(time, length, pitch, pan, level, intercom = false) {
+    const c = this.ctx, src = c.createBufferSource();
+    src.buffer = this._buffer(length, 1, (samples, rate) => {
+      let phase = 0, jitter = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const x = i / samples.length, s = i / rate, air = random(-1, 1);
+        jitter += .028 * (air - jitter);
+        const rise = 1 - .38 * Math.exp(-x * 26);
+        const strain = .035 * Math.sin(s * 39 + 5*x*x) + .018 * Math.sin(s * 83);
+        phase += pitch * (rise - .42*x*x + strain + .19*jitter) / rate;
+        const cycle = phase % 1;
+        const pulse = cycle < .62 ? Math.sin(cycle * 10.134) : 0;
+        const rough = .76 + .2*Math.sin(Math.PI*phase) + .14*Math.sin(s*52);
+        const env = Math.min(1, s*32, (1-x)*4) * (1-.42*Math.exp(-900*(x-.61)**2));
+        samples[i] = env * (rough*pulse + air*(.13+.28*x*x));
+      }
+    });
+    const output = this._gain(level);
+    for (const [hz,q,gain] of [[980,2,.85],[1710,4,.63],[3260,5,.36]]) {
+      const band = this._filter('bandpass',hz,q);
+      band.frequency.linearRampToValueAtTime(hz*.81,time+length);
+      src.connect(band).connect(this._gain(gain,output));
+    }
+    let tail = output;
+    if (intercom) tail = tail.connect(this._filter('highpass',710)).connect(this._filter('lowpass',2150));
+    if (c.createStereoPanner) {
+      tail = tail.connect(c.createStereoPanner());
+      tail.pan.value = pan;
+    }
+    tail.connect(this.bus);
+    tail.connect(this._gain(intercom ? .32 : 1.15,this.room));
+    src.start(time);
+  }
+
   play(type) {
     if (!this.enabled || this.ctx.state === 'closed') return;
     const t = this.ctx.currentTime + .008;
-    const gap = type === 'tap' ? .045 : type === 'ending' ? 2 : type === 'signal' ? 1.35 : .13;
+    const gap = ['mimic','lunge','shaft','shaftRadio','sobs'].includes(type) ? 3 : type === 'tap' ? .045 : type === 'ending' ? 2 : type === 'signal' ? 1.35 : .13;
     if (t - (this.last.get(type) ?? -1e3) < gap) return;
     this.last.set(type, t);
     switch (type) {
+      case 'sobs':
+        [0,.38,1.14,1.52].forEach((dt,i)=>this._cry(t+dt,i%2?.54:.27,i%2?560:490,i<2?-.62:.62,.079));
+        break;
+      case 'shaft':
+      case 'shaftRadio': {
+        const radio = type === 'shaftRadio';
+        if (radio) this._hiss(t,780,3500,.54,.19,.015);
+        this._cry(t+.12,1.42,795,-.4,radio?.145:.16,radio);
+        this._cry(t+.49,1.42,784,.56,.052,radio);
+        break;
+      }
+      case 'mimic':
+        this._cry(t,.84,860,.19,.22);
+        [0,.19,.41].forEach((dt,i)=>this._cry(t+.78+dt,.16,390-i*59,-.3,.14));
+        this._tone(t+.71,138,.98,.12,.02,0,.8,43);
+        break;
+      case 'lunge':
+        this._hiss(t,90,1950,.75,.41,.018);
+        this._cry(t+.05,.78,223,-.32,.23);
+        this._tone(t,179,.86,.14,.012,.2,.9,45);
+        break;
+      case 'bolt':
+        for(const dt of [0,.16]){
+          this._hiss(t+dt,175,3500,.23,.42,.003);
+          this._tone(t+dt,dt?225:420,.28,.11,.003,.13,.64,94);
+        }
+        break;
       case 'tap':
         this._hiss(t, 680, 3900, .045, .144, .002);
         this._tone(t, 476, .049, .055, .002, 0, .05, 261);

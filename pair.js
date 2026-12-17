@@ -78,7 +78,7 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
    const panel=document.querySelector('#wall')
    if(panel&&was<7)panel.innerHTML=cameras(was,view,d.me,d.them,code,true)
    if(!d.me.open&&!d.me.done&&logs[r].length===was&&!finale(history(),code)){
-    sound.play(peer.open?'good':'radio');draw()
+    sound.play(peer.open?'bolt':'radio');draw()
    }
   }
   if(p.cover===was&&was%2&&was<6&&!d.protected&&logs[r].length===was&&p.logs[other].length>was){
@@ -195,6 +195,15 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
     text='<small class="remoteLabel">Сеть города · Удалённый доступ с крыши</small>'+text
   }
   if(!end&&!onStreet&&!waiting&&system>=0&&!d.until)text='<small class="systemLog">'+gate(j,code).systems[system][0]+' · '+(system?(j===6?'ускоренный проход':'запас времени в погоне'):'прикрытие маршрута')+'</small>'+text
+  if(onStreet&&j===5){
+   text+='<p>'+(r?'Микрофон камеры ловит детский крик. На лестнице никого.':'Из шахты доносится детский крик. Через секунду его повторяет динамик.')+'</p>'
+   if(!d.heardShaft&&sound.enabled){
+    d.heardShaft=true;save();sound.play(r?'shaftRadio':'shaft')
+   }
+  }
+  if(!end&&!waiting&&q&&d.answer!=null&&!d.heardChase){
+   d.heardChase=true;save();sound.play(j===5?'mimic':'lunge')
+  }
   frameArt=art
   extra=!r&&!onStreet&&!waiting&&!end&&j<6&&j%2===0&&d.plan==null?['body','film','tracks'][n]:''
   document.body.className='game coop'+(onStreet&&r?' dispatch':'')
@@ -270,8 +279,9 @@ export function pairGame({r,link,main,sound,btn,tool,soundBtn,modal,close,notify
   }
   if(a.startsWith('city-')&&j<7&&!finale(h,code)){
    const send=text=>{if(link.send({type:'chat',text})){chat(true,text);sound.play('send');notify('Отправлено')}else notify('Связь прервана')}
+   const cost=d.me.cost
    if(operate(a.slice(5),j,r,d,code,send,notify)){
-    save();push();sound.play(d.me.open?'good':'radio');draw()
+    save();push();sound.play(d.me.cost>cost?(j===5?'mimic':'lunge'):d.me.open?'bolt':'radio');draw()
    }
    return
   }
