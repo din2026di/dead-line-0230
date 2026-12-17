@@ -55,7 +55,7 @@ export function tally(history,code){
  const system=history[j][1].system
  loss[0]+=history[j][0].cost||0
  if(system===0&&loss[0]<100)loss[0]=Math.max(0,loss[0]-(j===3?18:6))
- if(j===6){if(system===1&&loss[0]<100)loss[0]=Math.max(0,loss[0]-4);break}
+ if(j===6){loss[0]+=history[j][0].damage||0;if(system===1&&loss[0]<100)loss[0]=Math.max(0,loss[0]-4);break}
  const n=j>>1
  history[j].forEach((a,r)=>{
  loss[r]+=a.damage||0

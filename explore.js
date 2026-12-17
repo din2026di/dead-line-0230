@@ -1,5 +1,7 @@
+import {pursuit} from './pursuit.js?v=11'
+import {infected} from './infected.js?v=11'
 import * as T from './vendor/three.module.min.js'
-import {build} from './world.js?v=10'
+import {build} from './world.js?v=11'
 import {gate} from './city.js'
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
@@ -16,17 +18,31 @@ function snapshot(canvas){
   }
  }
 }
-export function enterRoom(root,{j,code,pose,pin,sound,capture,position,roomState,interact,incoming}){
+export function enterRoom(root,{j,code,pose,pin,sound,capture,position,roomState,interact,incoming,injure=()=>0}){
  const $=s=>root.querySelector(s)
  if(!renderer||renderer.getContext().isContextLost())renderer=new T.WebGLRenderer({antialias:true,powerPreference:'low-power'})
  const {camera,scene,update,reflect,clear,dispose}=build(renderer,j,code,pin)
- root.innerHTML='<div class="lens"></div><div class="roomTop"><div><small>КАМЕРА　/　0'+(j+1)+'</small><b></b></div><button id="tilt">Поворот телефона</button></div><div id="roomMsg"></div><button id="roomDoor" hidden></button><div class="cross"></div><div id="roomHint">Осмотр — пальцем. Идти — джойстиком слева.</div><div class="roomPad"><i></i></div><div class="roomZoom"><button id="low">Присесть</button><button id="lamp" aria-pressed="false">Фонарь</button><button id="focal">1×</button></div><button id="take" aria-label="Снять кадр"></button>'
+ root.innerHTML='<div class="lens"></div><div class="roomTop"><div><small>КАМЕРА　/　0'+(j+1)+'</small><b></b></div><button id="tilt">Поворот телефона</button></div><div id="roomMsg"></div><button id="roomDoor" hidden></button><div id="proximity"></div><div class="cross"></div><div id="roomHint">Шум и свет привлекают заражённых. Присядь, чтобы идти тише.</div><div class="roomPad"><i></i></div><div class="roomZoom"><button id="low">Присесть</button><button id="lamp" aria-pressed="false">Фонарь</button><button id="focal">1×</button></div><button id="take" aria-label="Снять кадр"></button>'
  $('.roomTop b').textContent=gate(j,code).location
  const canvas=renderer.domElement,tilt=$('#tilt'),hint=$('#roomHint'),pad=$('.roomPad'),stick=$('.roomPad i')
  $('.lens').append(canvas)
  const controller=new AbortController(),on=(el,name,fn)=>el.addEventListener(name,fn,{signal:controller.signal})
  let width,height,raf,msgTimer,sensorTimer,dead=false,zoom=1,aim,walk,mx=0,mz=0,gyro=false,base=null
  const keys=new Set()
+ const threat=$('#proximity')
+ let injuredUntil=0
+ const hunt=pursuit({pose,j,clear,cue:(...args)=>sound.infected?.(...args),hit(){
+  const damage=injure()
+  injuredUntil=performance.now()+1650
+  threat.textContent=damage?'Укус  −'+damage+' ♥':'Отступай!'
+  sound.play('lunge')
+ }})
+ const models=infected(scene,hunt.pack)
+ root.onlure=()=>{
+  if(!hunt.lure())return
+  sound.play('decoy');message('Маяк включил сирену. Уходи в другую сторону!',2800)
+  position(pose)
+ }
  const lamp=$('#lamp'),beam=new T.SpotLight(0xfff0d7,0,8,.405,.82,1.05)
  const axis=new T.Vector3(),hand=new T.Vector3()
  scene.add(beam,beam.target)
@@ -119,10 +135,10 @@ export function enterRoom(root,{j,code,pose,pin,sound,capture,position,roomState
   render(true)
   const shot=snapshot(canvas)
   if(!shot)return message('Кадр не сохранился. Попробуй ещё раз.')
-  sound.play('shutter');capture(shot)
+  sound.play('shutter');hunt.noise('shutter');capture(shot)
  })
  const door=$('#roomDoor'),sms=$('#roomMsg')
- on(door,'click',()=>{interact();if(!dead)message('Действие передано',1400)})
+ on(door,'click',()=>{hunt.noise('door');interact();if(!dead)message('Действие передано',1400)})
  let last=performance.now(),step=0,report=0
  function loop(now){
   if(dead)return
@@ -133,10 +149,19 @@ export function enterRoom(root,{j,code,pose,pin,sound,capture,position,roomState
   const dx=mx+key('KeyD','KeyA'),dz=mz+key('KeyS','KeyW'),speed=dt*(pose.low?1.13:2)/Math.max(1,Math.hypot(dx,dz))
   const c=Math.cos(pose.yaw),s=Math.sin(pose.yaw),x=pose.x+(c*dx+s*dz)*speed,z=pose.z+(c*dz-s*dx)*speed
   const ox=pose.x,oz=pose.z
-  if(clear(x,pose.z))pose.x=x
-  if(clear(pose.x,z))pose.z=z
+  const free=(x,z)=>clear(x,z)&&hunt.pack.every(a=>Math.hypot(a.x-x,a.z-z)>.55)
+  if(free(x,pose.z))pose.x=x
+  if(free(pose.x,z))pose.z=z
   step+=Math.hypot(pose.x-ox,pose.z-oz)
-  if(step>.82){sound.play('step');step=0}
+  if(step>.82){sound.play('step');hunt.noise(pose.low?'soft':'step');step=0}
+  const danger=document.hidden?0:hunt.tick(dt)
+  models.update(now*.001)
+  if(now>=injuredUntil){
+   const behind=hunt.pack.some(a=>a.mode==='hunt'&&(a.x-pose.x)*s+(a.z-pose.z)*c>0)
+   const warning=danger===2?(behind?'За спиной! Отскочи!':'Отскочи!'):danger?(behind?'За спиной!':'Тебя заметили'):''
+   if(threat.textContent!==warning)threat.textContent=warning
+  }
+  root.classList.toggle('bitten',danger===2||now<injuredUntil)
   const option=roomState()
   if(door.hidden===!!option)door.hidden=!option
   if(option&&door.textContent!==option[1]){door.textContent=option[1];door.disabled=!option[0]}
@@ -145,5 +170,5 @@ export function enterRoom(root,{j,code,pose,pin,sound,capture,position,roomState
   update(now);render();raf=requestAnimationFrame(loop)
  }
  raf=requestAnimationFrame(loop)
- return ()=>{dead=true;controller.abort();clearTimeout(msgTimer);clearTimeout(sensorTimer);cancelAnimationFrame(raf);position(null);dispose();canvas.remove();renderer.renderLists.dispose()}
+ return ()=>{dead=true;controller.abort();clearTimeout(msgTimer);clearTimeout(sensorTimer);cancelAnimationFrame(raf);position(null);models.dispose();dispose();canvas.remove();renderer.renderLists.dispose()}
 }

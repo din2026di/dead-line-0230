@@ -365,6 +365,15 @@ export class Soundscape {
     src.start(time);
   }
 
+  infected(pan, distance, behind, chasing) {
+    if (!this.enabled || this.ctx.state !== 'running') return;
+    const t=this.ctx.currentTime+.01, level=Math.min(1,1.3/(distance+.34));
+    this._hiss(t,45,behind?480:1080,.52,.46*level,.012,pan,.51);
+    this._tone(t,93,.33,.083*level,.015,pan,.46,56);
+    this._hiss(t+.19,210,behind?930:1950,.74,.24*level,.12,pan,.67);
+    if(chasing || distance<2.1)this._cry(t+.11,.68,behind?104:138,pan,.165*level);
+  }
+
   play(type) {
     if (!this.enabled || this.ctx.state === 'closed') return;
     const t = this.ctx.currentTime + .008;
@@ -372,6 +381,9 @@ export class Soundscape {
     if (t - (this.last.get(type) ?? -1e3) < gap) return;
     this.last.set(type, t);
     switch (type) {
+      case 'decoy':
+        for(const delay of [0,.48,.96])this._tone(t+delay,540,.59,.056,.12,0,.8,970);
+        break;
       case 'sobs':
         [0,.38,1.14,1.52].forEach((dt,i)=>this._cry(t+dt,i%2?.54:.27,i%2?560:490,i<2?-.62:.62,.079));
         break;
